@@ -10,7 +10,7 @@ from onelogin.saml2.utils import OneLogin_Saml2_Utils
 url_callback="application" #costante usata dal sso
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'onelogindemopytoolkit'
+app.config['SECRET_KEY'] = os.getenv('SAML_FLASK_SECRET_KEY', 'demo-change-me')
 app.config['SAML_PATH'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saml')
 
 
@@ -192,4 +192,3 @@ def application():
 
 if __name__ == "__main__":
     app.run(host='0.0.0.0', port=8001, debug=True , ssl_context=("./localCert/cert.pem", "./localCert/key.pem") )
-            

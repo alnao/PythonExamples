@@ -22,7 +22,10 @@ spec:
         - name: DB_USER
           value: "root"
         - name: DB_PASSWORD
-          value: "password123"
+          valueFrom:
+            secretKeyRef:
+              name: py-esempio08-mysql-secret
+              key: root-password
         - name: DB_NAME
           value: "testdb"
         ports:

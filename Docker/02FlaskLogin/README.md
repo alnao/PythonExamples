@@ -40,6 +40,7 @@ Altri comandi specifici:
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Secret Flask configurato tramite getenv e env example |
 
 
 # &lt; AlNao /&gt;

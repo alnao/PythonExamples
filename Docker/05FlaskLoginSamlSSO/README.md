@@ -60,6 +60,10 @@ docker logs --follow xxx
 docker stop xxx
 ```
 
+L'applicazione poi disponibile su `http://127.0.0.1:8001`.
+
+
+
 ### Docker files
 ```dockerfile
 FROM python:3.8
@@ -76,6 +80,7 @@ CMD ["python","main.py"]
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Secret Flask SAML spostato in configurazione ambiente |
 
 
 # &lt; AlNao /&gt;

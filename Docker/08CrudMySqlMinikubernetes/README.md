@@ -17,7 +17,14 @@ Struttura del progetto:
 │   ├── mysql-init-configmap.yaml
 │   ├── mysql-service.yaml
 │   ├── flask-deployment.yaml
-│   └── flask-service.yaml
+│   ├── flask-service.yaml
+│   ├── frontend-deployment.yaml
+│   └── frontend-service.yaml
+├── frontend/                 # Interfaccia web Flask separata
+│   ├── app.py
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── templates/index.html
 └── README.md
 ```
 
@@ -29,6 +36,10 @@ Struttura del progetto:
     docker tag py-esempio08-flask-mysql:1.0 alnao/py-esempio08-flask-mysql:1.0
     docker push alnao/py-esempio08-flask-mysql:1.0
 
+    # Immagine frontend separata
+    docker build -t py-esempio08-flask-mysql-frontend:1.0 ./frontend
+    docker tag py-esempio08-flask-mysql-frontend:1.0 alnao/py-esempio08-flask-mysql-frontend:1.0
+    docker push alnao/py-esempio08-flask-mysql-frontend:1.0
     ```
     è possibile verificare su:
     ```
@@ -37,7 +48,9 @@ Struttura del progetto:
 - Avvio di minikube (necessario che Kubernetes e Minikube sia presente e funzionate nel sistema):
     ```bash
     minikube start --driver=docker --memory=2048 --cpus=2
-    # Mysql
+    # Secret MySQL e risorse
+    kubectl apply -f k8s/mysql-secret.example.yaml
+    kubectl get secret py-esempio08-mysql-secret
     kubectl apply -f k8s/mysql-pvc.yaml
     kubectl apply -f k8s/mysql-init-configmap.yaml
     kubectl apply -f k8s/mysql-deployment.yaml
@@ -45,6 +58,14 @@ Struttura del progetto:
     #Flask
     kubectl apply -f k8s/flask-deployment.yaml
     kubectl apply -f k8s/flask-service.yaml
+    kubectl apply -f k8s/frontend-deployment.yaml
+    kubectl apply -f k8s/frontend-service.yaml
+    ```
+- Riavvio dopo la creazione del Secret
+    ```bash
+    kubectl rollout restart deployment py-esempio08-mysql py-esempio08-flask-app
+    kubectl get pods
+    kubectl describe pod -l app=py-esempio08-mysql
     ```
 - Verifica di cosa è stato avviato
     ```bash
@@ -64,19 +85,49 @@ Struttura del progetto:
     curl http://$(minikube ip):$(kubectl get service py-esempio08-flask-service -o jsonpath='{.spec.ports[0].nodePort}')
     curl http://$(minikube ip):$(kubectl get service py-esempio08-flask-service -o jsonpath='{.spec.ports[0].nodePort}')/persone
     ```   
-- Fermare tutto
-    ```bash
-    kubectl delete deployment py-esempio08-flask-app
-	kubectl delete deployment py-esempio08-mysql
-	kubectl delete service py-esempio08-flask-service
-    kubectl delete service py-esempio08-mysql-svc
-    kubectl delete pvc py-esempio08-mysql-pvc    
-    ```
+
 
 - Verifica connessione tra POD flask e POD mysql
     ```bash
     kubectl exec -it py-esempio08-flask-app-59966cdbdb-c8sk4 -- bash
     > curl py-esempio08-mysql-svc:3306
+    ```
+- Recuperare e accedere al url locale del frontend
+    ```bash
+    minikube service py-esempio08-flask-frontend-service
+    ```
+    con una risposta del tipo
+    ```
+    ┌───────────┬─────────────────────────────────────┬─────────────┬───────────────────────────┐
+    │ NAMESPACE │                NAME                 │ TARGET PORT │            URL            │
+    ├───────────┼─────────────────────────────────────┼─────────────┼───────────────────────────┤
+    │ default   │ py-esempio08-flask-frontend-service │ 5050        │ http://192.168.49.2:32210 │
+    └───────────┴─────────────────────────────────────┴─────────────┴───────────────────────────┘
+    🎉  Opening service default/py-esempio08-flask-frontend-service in default browser...
+    ```
+
+- Fermare tutto
+    ```bash
+    kubectl delete -f k8s/frontend-service.yaml
+    kubectl delete -f k8s/frontend-deployment.yaml
+    kubectl delete -f k8s/flask-service.yaml
+    kubectl delete -f k8s/flask-deployment.yaml
+    kubectl delete -f k8s/mysql-service.yaml
+    kubectl delete -f k8s/mysql-deployment.yaml
+    kubectl delete -f k8s/mysql-init-configmap.yaml
+    kubectl delete -f k8s/mysql-pvc.yaml
+    kubectl delete -f k8s/mysql-secret.example.yaml
+
+    # opzionale: spegne completamente il cluster locale
+    minikube stop
+    ```
+
+- Nota: Se Kubernetes restituisce `CreateContainerConfigError: secret ... not found`, il Secret non è stato creato prima del Deployment oppure è stato creato in un namespace diverso. Il manifest usa il namespace corrente; crearlo con:
+
+    ```bash
+    kubectl apply -f k8s/mysql-secret.example.yaml
+    kubectl get secret py-esempio08-mysql-secret
+    kubectl rollout restart deployment py-esempio08-mysql py-esempio08-flask-app
     ```
 
 
@@ -84,6 +135,10 @@ Struttura del progetto:
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Password MySQL spostata in Kubernetes Secret example |
+| 2026-11-30 | Dockerfile corretto: netcat-openbsd e Python 3.13 |
+| 2026-11-30 | Aggiunto frontend Flask separato da applicare in Kubernetes |
+| 2026-11-30 | Comandi Fermare tutto estesi a frontend, Secret e risorse |
 
 
 # &lt; AlNao /&gt;

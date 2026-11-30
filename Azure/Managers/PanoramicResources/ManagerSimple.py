@@ -1,19 +1,23 @@
 # app.py
-from flask import Flask, render_template, request, redirect, url_for, session
-from azure.identity import DefaultAzureCredential, ClientSecretCredential
-from azure.mgmt.resource import ResourceManagementClient, SubscriptionClient
-from azure.mgmt.compute import ComputeManagementClient
-from azure.mgmt.network import NetworkManagementClient
-from azure.mgmt.storage import StorageManagementClient
-from azure.mgmt.sql import SqlManagementClient
-from azure.mgmt.web import WebSiteManagementClient
-from azure.mgmt.containerinstance import ContainerInstanceManagementClient
-from azure.mgmt.containerregistry import ContainerRegistryManagementClient
-from azure.mgmt.keyvault import KeyVaultManagementClient
-from azure.mgmt.cosmosdb import CosmosDBManagementClient
-from azure.mgmt.monitor import MonitorManagementClient
-from azure.core.exceptions import AzureError
 import os
+
+from flask import Flask, redirect, render_template, request, session, url_for
+
+AZURE_DEMO_MODE = os.getenv('AZURE_DEMO_MODE', 'true').lower() == 'true'
+
+if not AZURE_DEMO_MODE:
+    from azure.identity import DefaultAzureCredential
+    from azure.mgmt.resource import ResourceManagementClient, SubscriptionClient
+    from azure.mgmt.compute import ComputeManagementClient
+    from azure.mgmt.network import NetworkManagementClient
+    from azure.mgmt.storage import StorageManagementClient
+    from azure.mgmt.sql import SqlManagementClient
+    from azure.mgmt.web import WebSiteManagementClient
+    from azure.mgmt.containerinstance import ContainerInstanceManagementClient
+    from azure.mgmt.containerregistry import ContainerRegistryManagementClient
+    from azure.mgmt.keyvault import KeyVaultManagementClient
+    from azure.mgmt.cosmosdb import CosmosDBManagementClient
+    from azure.mgmt.monitor import MonitorManagementClient
 
 """
 Questo script Flask fornisce una dashboard semplice per visualizzare le risorse Azure. 
@@ -31,7 +35,31 @@ Per eseguirlo:
 """
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-here-azure'  # Cambia con una chiave segreta sicura
+app.secret_key = os.getenv('AZURE_SESSION_SECRET', 'demo-change-me')
+
+DEMO_RESOURCES = {
+    'current_subscription': 'demo-subscription',
+    'resource_groups': [
+        {'name': 'rg-demo-web', 'location': 'westeurope', 'id': '/subscriptions/demo/resourceGroups/rg-demo-web'},
+    ],
+    'virtual_machines': [
+        {'name': 'vm-demo-01', 'location': 'westeurope', 'vm_size': 'Standard_B2s', 'os_type': 'Linux', 'resource_group': 'rg-demo-web'},
+    ],
+    'virtual_networks': [
+        {'name': 'vnet-demo', 'location': 'westeurope', 'address_space': ['10.20.0.0/16'], 'resource_group': 'rg-demo-web'},
+    ],
+    'storage_accounts': [
+        {'name': 'stdemoalnao', 'location': 'westeurope', 'sku': 'Standard_LRS', 'kind': 'StorageV2', 'resource_group': 'rg-demo-web'},
+    ],
+    'sql_servers': [],
+    'sql_databases': [],
+    'app_services': [],
+    'container_instances': [],
+    'container_registries': [],
+    'key_vaults': [],
+    'cosmosdb_accounts': [],
+    'public_ips': [],
+}
 
 def get_azure_credential():
     """
@@ -45,9 +73,8 @@ def get_azure_credential():
         return None
 
 def get_subscriptions():
-    """
-    Restituisce la lista delle subscription Azure disponibili
-    """
+    if os.getenv('AZURE_DEMO_MODE', 'true').lower() == 'true':
+        return [{'id': 'demo-subscription', 'name': 'Demo Subscription'}]
     try:
         credential = get_azure_credential()
         if not credential:
@@ -98,6 +125,8 @@ def get_azure_clients(subscription_id=None):
         return None, subscription_id
 
 def get_azure_resources():
+    if os.getenv('AZURE_DEMO_MODE', 'true').lower() == 'true':
+        return DEMO_RESOURCES
     """
     Recupera le informazioni su varie risorse Azure
     """

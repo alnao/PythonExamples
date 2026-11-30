@@ -1,24 +1,19 @@
-
-FROM python:3.10-slim
+FROM python:3.13-slim
 WORKDIR /app
+
 COPY app/requirements.txt .
-RUN pip install -r requirements.txt
-RUN apt update && apt install -y wget
-RUN apt update && apt install -y curl
-    #curl kubernetes.default:3306
-RUN apt update && apt install -y iputils-ping
-    #ping py-esempio08-mysql-svc.default.svc.cluster.local
-RUN apt update && apt install -y dnsutils  
-    #nslookup py-esempio08-mysql-svc.default.svc.cluster.local
-    #nslookup kubernetes.default
-RUN apt update && apt install -y netcat
-RUN apt update && apt install -y telnet
-#RUN apt update && apt install -y mysql-client
+RUN pip install --no-cache-dir -r requirements.txt
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    curl \
+    iputils-ping \
+    dnsutils \
+    netcat-openbsd \
+    telnet \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY app/ .
 EXPOSE 5000
 CMD ["python", "app.py"]
-
-
-#docker build -t alnao/flask-mysql-demo:1.0 .
 

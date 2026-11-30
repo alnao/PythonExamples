@@ -1,4 +1,61 @@
 # Python Repository AlNao Roadmap
+
+## Piano di lavoro approvato
+
+Il piano procede per fasi sequenziali. Le attività AWS non vengono considerate in questa fase, salvo manutenzioni già pianificate e indipendenti.
+
+| Fase | Ambito | Risultato atteso | Stato |
+|---|---|---|---|
+| 1 | Standard Python | `pyproject.toml`, `uv.lock`, Ruff e pytest come base repository | Completato pilota |
+| 2 | FastAPI di riferimento | Esempio moderno con database, migrazioni, API OpenAPI, health check e test | Completato pilota |
+| 3 | README | Template comune, stato dei progetti, prerequisiti, comandi, test e changelog | Template e Django completati |
+| 4 | Configurazione `.env` | `.env.example` dove mancano secret o configurazione; nessun secret reale versionato | Completato negli esempi prioritari |
+| 5 | RAG production-like | TXT/MD/CSV/PDF, persistenza, citazioni e Recall/MRR | Completato pilota |
+| 6 | Azure demo offline | Catalogo di risorse con dati sintetici, senza account Azure o chiamate cloud | Completato |
+| 7 | Catalogo Docker Compose | Catalogo dei 16 esempi e standard per profili, dipendenze e health check | Completato parzialmente |
+| 8 | Robot Framework locale | Ambiente E2E locale con app Flask, Selenium Chrome e runner | Completato pilota |
+
+### Criterio di accettazione
+
+Ogni fase deve avere:
+- comandi riproducibili;
+- test o verifica automatica;
+- configurazione documentata;
+- aggiornamento del README interessato;
+- riga nel changelog con descrizione breve.
+
+### Regole trasversali
+
+- Python 3.13 come riferimento per i nuovi esempi.
+- `uv` per creazione ambiente e lock delle dipendenze.
+- `pyproject.toml` e `uv.lock` nei nuovi progetti; `requirements.txt` può essere mantenuto solo come compatibilità esplicita.
+- Ruff per lint/formattazione e pytest per i test.
+- Nessun percorso personale, modello locale o API key nel sorgere; usare `.env.example` e valori neutri.
+- Gli esempi cloud devono poter dichiarare chiaramente se richiedono credenziali e costi reali.
+
+### Django: deprecati e non in manutenzione
+
+> **Deprecazione esplicita:** i quattro progetti in [`Django/`](./Django/) sono esempi vecchi. Non verranno aggiornati, modernizzati o mantenuti nel piano di lavoro. Restano disponibili come materiale storico e non costituiscono il riferimento per nuove implementazioni.
+
+Ogni README che li riguarda deve indicare lo stato deprecato e rimandare alle nuove demo FastAPI/Docker. I progetti Django non avranno priorità nelle fasi successive.
+
+- urgenti secondo copilot
+    - Matrice dei progetti, con stato, Python, Docker, porta e test.
+    - Standardizzare setup e dipendenze
+        - Preferire pyproject.toml e lockfile.
+        - Unified tooling con uv, Ruff e pytest.
+        - Molti percorsi, porte e configurazioni sono hardcoded.
+    - Esempio FastAPI moderno: autenticazione, OpenAPI, database, migration e test.
+
+    - Aumentare i test Solo pochi progetti, come Pytest, Django e alcune demo Docker, hanno test rilevanti. Mockare API esterne, database e servizi AI.
+    - Uniformare i README: Mancano spesso prerequisiti, comandi, stato e output atteso. Applicare uno schema unico con setup, test, stato e changelog. Segnalare chiaramente progetti incompleti o obsoleti.
+    - Rendere tutto configurabile: Sostituire percorsi personali e secret di esempio con .env.example. Validare configurazioni mancionali all’avvio. Introdurre modalità demo offline con dati sintetici.
+
+    - RAG production-like: multi-formato, persistenza, citazioni e valutazione retrieval.
+
+
+
+# RoadMap vecchia versione 2026
 - Awwotazioni
     - progetto con pyproject.toml e uv: pacchetto installabile, entry point, ruff per lint e formattazione, mypy per i tipi, pre-commit. Serve da modello per tutti i progetti futuri.
     - Django nuovo per awwotazioni
@@ -34,6 +91,7 @@
 - DataScientist
     - nuovi esempi della libreria spark
 - Docker
+    - 
     - nuovi esempi di applicazioni docker sviluppate in python
     - esempio con una CRD che crea un disco EBS su AWS oppure BlockStorage in Azure!
 - FromOtherSites

@@ -16,7 +16,10 @@ spec:
         image: mysql:8
         env:
         - name: MYSQL_ROOT_PASSWORD
-          value: "password123"
+          valueFrom:
+            secretKeyRef:
+              name: py-esempio08-mysql-secret
+              key: root-password
 #        - name: MYSQL_DATABASE
 #          value: "mydb"  # Opzionale, crea direttamente il DB
         ports:

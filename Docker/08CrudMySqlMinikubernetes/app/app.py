@@ -9,7 +9,7 @@ def get_db_connection():
     conn = mysql.connector.connect(
         host=os.getenv('DB_HOST', 'mysql'),
         user=os.getenv('DB_USER', 'root'),
-        password=os.getenv('DB_PASSWORD', 'password123'),
+        password=os.getenv('DB_PASSWORD'),
         database=os.getenv('DB_NAME', 'testdb')
     )
     return conn

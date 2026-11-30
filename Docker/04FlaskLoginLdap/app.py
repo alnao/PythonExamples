@@ -2,6 +2,7 @@ from functools import wraps
 from flask import Flask, request, redirect, url_for, render_template, abort
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from ldap3 import Server, Connection, SUBTREE, SIMPLE
+import os
 
 ##see 
 #	https://flask-login.readthedocs.io/en/latest/
@@ -9,15 +10,15 @@ from ldap3 import Server, Connection, SUBTREE, SIMPLE
 
 
 # LDAP Settings
-AD_DOMAIN = "example.local"
-LDAP_USER = "adbindlnx" 
-SEARCH_BASE = "OU=Users,OU=EXAMPLE,DC=example,DC=local"
-LDAP_PASS = "xxxxxx"
-LDAP_SERVER = "ldap://server.example.local" # "389"
+AD_DOMAIN = os.getenv("LDAP_AD_DOMAIN", "example.local")
+LDAP_USER = os.getenv("LDAP_BIND_USER", "adbindlnx")
+SEARCH_BASE = os.getenv("LDAP_SEARCH_BASE", "OU=Users,OU=EXAMPLE,DC=example,DC=local")
+LDAP_PASS = os.getenv("LDAP_BIND_PASSWORD", "")
+LDAP_SERVER = os.getenv("LDAP_SERVER", "ldap://server.example.local") # "389"
 
 # Init Flask
 app = Flask(__name__)
-app.secret_key = "ThisSecretIsVeryWeakDoItBetter"
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "demo-change-me")
 
 # Init LoginManager
 login_manager = LoginManager()

@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: py-esempio08-flask-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: py-esempio08-flask-frontend
+  template:
+    metadata:
+      labels:
+        app: py-esempio08-flask-frontend
+    spec:
+      containers:
+      - name: py-esempio08-flask-frontend
+        image: py-esempio08-flask-mysql-frontend:1.0
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: BACKEND_API_URL
+          value: "http://py-esempio08-flask-service:5044"
+        - name: FRONTEND_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: py-esempio08-mysql-secret
+              key: frontend-secret
+        ports:
+        - containerPort: 5050

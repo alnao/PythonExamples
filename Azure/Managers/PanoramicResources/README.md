@@ -132,10 +132,20 @@ Per visualizzare tutte le risorse, l'account deve avere almeno il ruolo **Reader
 - Servizi Azure equivalenti (VM invece di EC2, Storage Accounts invece di S3, ecc.)
 
 
+## Stato
+
+| Stato | Python | Chiamate Azure | Modalità demo |
+|---|---:|---|---|
+| attivo | 3.13 consigliato | solo con `AZURE_DEMO_MODE=false` | predefinita |
+
+Copiare `.env.example` in `.env`. La demo usa dati sintetici e non richiede account, CLI o credenziali Azure.
+
+
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Aggiunta modalità Azure demo offline e env example |
 
 
 # &lt; AlNao /&gt;
