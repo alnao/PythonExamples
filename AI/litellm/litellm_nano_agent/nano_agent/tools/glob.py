@@ -64,13 +64,15 @@ def execute_glob(args: dict) -> str:
 
         limited = files[:max_results]
 
-        return json.dumps({
-            "success": True,
-            "pattern": pattern,
-            "directory": abs_dir,
-            "fileCount": len(files),
-            "truncated": len(files) > max_results,
-            "files": limited,
-        })
+        return json.dumps(
+            {
+                "success": True,
+                "pattern": pattern,
+                "directory": abs_dir,
+                "fileCount": len(files),
+                "truncated": len(files) > max_results,
+                "files": limited,
+            }
+        )
     except Exception as exc:
         return json.dumps({"success": False, "error": f"Glob search failed: {exc}"})

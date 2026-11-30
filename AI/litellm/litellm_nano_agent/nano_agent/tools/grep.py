@@ -29,8 +29,7 @@ GREP_TOOL = {
                 "filePattern": {
                     "type": "string",
                     "description": (
-                        "Glob pattern for files to search. "
-                        "Example: '**/*.ts' for TypeScript files."
+                        "Glob pattern for files to search. Example: '**/*.ts' for TypeScript files."
                     ),
                 },
                 "caseSensitive": {
@@ -81,21 +80,25 @@ def execute_grep(args: dict) -> str:
                         if len(results) >= max_results:
                             break
                         if regex.search(line):
-                            results.append({
-                                "file": os.path.relpath(filepath, abs_dir),
-                                "line": i,
-                                "content": line.strip(),
-                            })
+                            results.append(
+                                {
+                                    "file": os.path.relpath(filepath, abs_dir),
+                                    "line": i,
+                                    "content": line.strip(),
+                                }
+                            )
             except (OSError, UnicodeDecodeError):
                 continue
 
-        return json.dumps({
-            "success": True,
-            "pattern": pattern,
-            "directory": abs_dir,
-            "matchCount": len(results),
-            "truncated": len(results) >= max_results,
-            "matches": results,
-        })
+        return json.dumps(
+            {
+                "success": True,
+                "pattern": pattern,
+                "directory": abs_dir,
+                "matchCount": len(results),
+                "truncated": len(results) >= max_results,
+                "matches": results,
+            }
+        )
     except Exception as exc:
         return json.dumps({"success": False, "error": f"Search failed: {exc}"})

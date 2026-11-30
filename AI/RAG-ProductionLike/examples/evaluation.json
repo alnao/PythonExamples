@@ -1,0 +1,8 @@
+{
+  "relevant": {
+    "cos'è un rag": ["doc-rag-1"]
+  },
+  "ranking": {
+    "cos'è un rag": ["doc-rag-1", "doc-altro"]
+  }
+}

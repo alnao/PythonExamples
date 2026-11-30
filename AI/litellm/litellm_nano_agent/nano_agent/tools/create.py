@@ -29,8 +29,7 @@ CREATE_TOOL = {
                 "overwrite": {
                     "type": "boolean",
                     "description": (
-                        "If true, overwrite the file when it already exists. "
-                        "Default is false."
+                        "If true, overwrite the file when it already exists. Default is false."
                     ),
                 },
             },
@@ -50,14 +49,16 @@ def execute_create(args: dict) -> str:
         abs_path = os.path.abspath(file_path)
 
         if os.path.exists(abs_path) and not overwrite:
-            return json.dumps({
-                "success": False,
-                "error": (
-                    f"File already exists: {abs_path}. "
-                    "Set overwrite to true to replace it, "
-                    "or use the edit tool to modify it."
-                ),
-            })
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": (
+                        f"File already exists: {abs_path}. "
+                        "Set overwrite to true to replace it, "
+                        "or use the edit tool to modify it."
+                    ),
+                }
+            )
 
         # Create parent directories if needed
         parent = os.path.dirname(abs_path)
@@ -69,11 +70,13 @@ def execute_create(args: dict) -> str:
 
         line_count = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
 
-        return json.dumps({
-            "success": True,
-            "path": abs_path,
-            "lines": line_count,
-            "bytes": len(content.encode("utf-8")),
-        })
+        return json.dumps(
+            {
+                "success": True,
+                "path": abs_path,
+                "lines": line_count,
+                "bytes": len(content.encode("utf-8")),
+            }
+        )
     except Exception as exc:
         return json.dumps({"success": False, "error": f"Failed to create file: {exc}"})

@@ -16,7 +16,7 @@ from typing import Any
 
 import litellm
 
-from .tools import TOOLS, TOOL_EXECUTORS
+from .tools import TOOL_EXECUTORS, TOOLS
 
 # Suppress litellm's own verbose logging by default
 litellm.suppress_debug_info = True
@@ -85,7 +85,7 @@ def run_agent(
     if api_key:
         kwargs["api_key"] = api_key
 
-    for step in range(1, MAX_STEPS + 1):
+    for _step in range(1, MAX_STEPS + 1):
         kwargs["messages"] = messages
 
         # ── Streaming call ──────────────────────────────────────
@@ -161,11 +161,13 @@ def run_agent(
             else:
                 print(f"[{name} done]")
 
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tc["id"],
-                "content": result,
-            })
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
+                    "content": result,
+                }
+            )
     else:
         print(f"\n[Agent] Reached maximum steps ({MAX_STEPS}), stopping.")
 

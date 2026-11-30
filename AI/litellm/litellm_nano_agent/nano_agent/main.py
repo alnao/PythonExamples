@@ -5,8 +5,7 @@ CLI entry point for the nano-agent.
 Usage:
   python -m nano_agent "Trova tutti i file nella cartella"
   python -m nano_agent -v "Leggi il file agent.py e spiegamelo"
-  python -m nano_agent -v "Nel file sum.py aggiungi una funzione Crea un file python che calcola la somma di due numeri"
-  python -m nano_agent -v "Crea un file sum4.py python che calcola la somma di quattro numeri"
+  python -m nano_agent -v "Aggiungi una funzione sum a sum.py"
 
 Environment variables (configured in .env):
     LLM_PROVIDER   - Provider name: local | openai | anthropic | perplexity | github_copilot
@@ -15,7 +14,7 @@ Environment variables (configured in .env):
     OPENAI_API_KEY  - API key for OpenAI
     ANTHROPIC_API_KEY - API key for Anthropic
     PERPLEXITY_API_KEY - API key for Perplexity
-    GITHUB_COPILOT_API_KEY - API key for GitHub Copilot (not needed if using GitHub Copilot provider)
+    GITHUB_COPILOT_API_KEY - API key Copilot (non necessaria per il provider GitHub Copilot)
 """
 
 from __future__ import annotations
@@ -30,17 +29,17 @@ from .agent import run_agent
 
 # Provider → (litellm model string, api_base override, env var for api_key)
 _PROVIDER_MAP: dict[str, tuple[str, str | None, str | None]] = {
-    "local":      ("openai/{model}",                 "{base_url}", None),
-    "openai":     ("openai/{model}",                 None,         "OPENAI_API_KEY"),
-    "anthropic":  ("anthropic/{model}",              None,         "ANTHROPIC_API_KEY"),
-    "perplexity": ("perplexity/{model}",             None,         "PERPLEXITY_API_KEY"),
-    "github_copilot": ("github_copilot/{model}", None,         "GITHUB_COPILOT_API_KEY"),
+    "local": ("openai/{model}", "{base_url}", None),
+    "openai": ("openai/{model}", None, "OPENAI_API_KEY"),
+    "anthropic": ("anthropic/{model}", None, "ANTHROPIC_API_KEY"),
+    "perplexity": ("perplexity/{model}", None, "PERPLEXITY_API_KEY"),
+    "github_copilot": ("github_copilot/{model}", None, "GITHUB_COPILOT_API_KEY"),
 }
 
 _DEFAULT_MODELS: dict[str, str] = {
-    "local":      "local-model",
-    "openai":     "gpt-4o",
-    "anthropic":  "claude-sonnet-4-20250514",
+    "local": "local-model",
+    "openai": "gpt-4o",
+    "anthropic": "claude-sonnet-4-20250514",
     "perplexity": "sonar-pro",
     "github_copilot": "gpt-4",
 }
@@ -53,10 +52,7 @@ def _resolve_provider() -> tuple[str, str | None, str | None]:
     provider = os.getenv("LLM_PROVIDER", "anthropic").lower()
 
     if provider not in _PROVIDER_MAP:
-        sys.exit(
-            f"Error: unknown LLM_PROVIDER='{provider}'. "
-            f"Supported: {', '.join(_PROVIDER_MAP)}"
-        )
+        sys.exit(f"Error: unknown LLM_PROVIDER='{provider}'. Supported: {', '.join(_PROVIDER_MAP)}")
 
     template, base_tpl, key_env = _PROVIDER_MAP[provider]
 
@@ -87,7 +83,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(
         prog="nano-agent",
-        description="Mini coding agent – works with OpenAI, Anthropic, Perplexity, GitHubCopilot and local GGUF models",
+        description="Coding agent con OpenAI, Anthropic, Perplexity, Copilot e GGUF locali",
     )
     parser.add_argument(
         "prompt",
@@ -95,7 +91,8 @@ def main() -> None:
         help="The prompt to send to the agent",
     )
     parser.add_argument(
-        "-v", "--verbose",
+        "-v",
+        "--verbose",
         action="store_true",
         help="Show detailed tool call information",
     )

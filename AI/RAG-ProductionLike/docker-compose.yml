@@ -1,0 +1,27 @@
+services:
+  rag-api:
+    build: .
+    ports:
+      - "8031:8031"
+    command: uv run uvicorn app:app --host 0.0.0.0 --port 8031
+    volumes:
+      - rag_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8031/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    environment:
+      RAG_API_URL: http://rag-api:8031
+      FRONTEND_SECRET_KEY: demo-change-me
+    ports:
+      - "8020:8020"
+    depends_on:
+      rag-api:
+        condition: service_healthy
+
+volumes:
+  rag_data:

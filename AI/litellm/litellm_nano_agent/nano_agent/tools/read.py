@@ -50,23 +50,25 @@ def execute_read(args: dict) -> str:
             start = (start_line or 1) - 1
             end = end_line or len(lines)
             selected = lines[start:end]
-            content = "".join(
-                f"{start + i + 1}: {line}" for i, line in enumerate(selected)
+            content = "".join(f"{start + i + 1}: {line}" for i, line in enumerate(selected))
+            return json.dumps(
+                {
+                    "success": True,
+                    "path": abs_path,
+                    "content": content,
+                    "totalLines": len(lines),
+                    "linesShown": f"{start + 1}-{min(end, len(lines))}",
+                }
             )
-            return json.dumps({
+
+        content = "".join(f"{i + 1}: {line}" for i, line in enumerate(lines))
+        return json.dumps(
+            {
                 "success": True,
                 "path": abs_path,
                 "content": content,
                 "totalLines": len(lines),
-                "linesShown": f"{start + 1}-{min(end, len(lines))}",
-            })
-
-        content = "".join(f"{i + 1}: {line}" for i, line in enumerate(lines))
-        return json.dumps({
-            "success": True,
-            "path": abs_path,
-            "content": content,
-            "totalLines": len(lines),
-        })
+            }
+        )
     except Exception as exc:
         return json.dumps({"success": False, "error": f"Failed to read file: {exc}"})

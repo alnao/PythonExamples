@@ -1,0 +1,10 @@
+{
+  "documents": [
+    {"document_id":"doc-rag","title":"RAG","source":"rag.txt","text":"Retrieval-Augmented Generation combina ricerca semantica e generazione testuale citando le fonti."},
+    {"document_id":"doc-vector","title":"Indice vettoriale","source":"vector.md","text":"Un indice vettoriale conserva embedding persistenti per il recupero efficiente dei chunk."}
+  ],
+  "queries": [
+    {"query":"cos'è un RAG","relevant_document_ids":["doc-rag"]},
+    {"query":"indice vettoriale persistente","relevant_document_ids":["doc-vector"]}
+  ]
+}

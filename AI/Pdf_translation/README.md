@@ -285,10 +285,20 @@ app.run(
    - Technical documents may take longer due to specialized terminology
 
 
+## Stato
+
+| Stato | Python | Test | Dipendenze esterne |
+|---|---:|---|---|
+| sperimentale | 3.13 consigliato | da aggiungere | modello GGUF, LibreTranslate o Copilot opzionale |
+
+Configurare `.env.example`. `PDF_TRANSLATOR_SECRET_KEY` sostituisce la chiave Flask hardcoded; `MODEL_PATH` deve indicare un modello locale esistente.
+
+
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Secret Flask e modello configurati tramite ambiente |
 
 
 # &lt; AlNao /&gt;

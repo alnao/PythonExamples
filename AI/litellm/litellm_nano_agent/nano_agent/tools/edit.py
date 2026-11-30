@@ -61,21 +61,25 @@ def execute_edit(args: dict) -> str:
         occurrences = content.count(old_string)
 
         if occurrences == 0:
-            return json.dumps({
-                "success": False,
-                "error": "The specified string was not found in the file.",
-            })
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": "The specified string was not found in the file.",
+                }
+            )
 
         if occurrences > 1 and not replace_all:
-            return json.dumps({
-                "success": False,
-                "error": (
-                    f"The string appears {occurrences} times in the file. "
-                    "Either provide more context to make it unique, "
-                    "or set replaceAll to true."
-                ),
-                "occurrences": occurrences,
-            })
+            return json.dumps(
+                {
+                    "success": False,
+                    "error": (
+                        f"The string appears {occurrences} times in the file. "
+                        "Either provide more context to make it unique, "
+                        "or set replaceAll to true."
+                    ),
+                    "occurrences": occurrences,
+                }
+            )
 
         if replace_all:
             new_content = content.replace(old_string, new_string)
@@ -85,13 +89,15 @@ def execute_edit(args: dict) -> str:
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(new_content)
 
-        return json.dumps({
-            "success": True,
-            "path": abs_path,
-            "replacements": occurrences if replace_all else 1,
-            "message": (
-                f"Successfully replaced {occurrences if replace_all else 1} occurrence(s)"
-            ),
-        })
+        return json.dumps(
+            {
+                "success": True,
+                "path": abs_path,
+                "replacements": occurrences if replace_all else 1,
+                "message": (
+                    f"Successfully replaced {occurrences if replace_all else 1} occurrence(s)"
+                ),
+            }
+        )
     except Exception as exc:
         return json.dumps({"success": False, "error": f"Failed to edit file: {exc}"})

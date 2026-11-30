@@ -6,19 +6,19 @@ Each tool is a dict with:
   - "execute":  Python callable that runs the tool
 """
 
-from .read import READ_TOOL, execute_read
-from .edit import EDIT_TOOL, execute_edit
 from .create import CREATE_TOOL, execute_create
-from .grep import GREP_TOOL, execute_grep
+from .edit import EDIT_TOOL, execute_edit
 from .glob import GLOB_TOOL, execute_glob
+from .grep import GREP_TOOL, execute_grep
+from .read import READ_TOOL, execute_read
 
 # Registry: tool-name → executor
 TOOL_EXECUTORS = {
-    "read":   execute_read,
-    "edit":   execute_edit,
+    "read": execute_read,
+    "edit": execute_edit,
     "create": execute_create,
-    "grep":   execute_grep,
-    "glob":   execute_glob,
+    "grep": execute_grep,
+    "glob": execute_glob,
 }
 
 # List expected by litellm's `tools` parameter

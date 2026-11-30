@@ -14,7 +14,7 @@ import threading
 import time
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-here-change-in-production'
+app.secret_key = os.getenv('PDF_TRANSLATOR_SECRET_KEY', 'demo-change-me')
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024  # 64MB max file size
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['TRANSLATED_FOLDER'] = 'translated'
