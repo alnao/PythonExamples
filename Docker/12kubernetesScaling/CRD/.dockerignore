@@ -1,0 +1,4 @@
+# Il contesto di build è la cartella CRD: le credenziali e i test non vanno inviati a Docker
+.env
+tests/
+__pycache__/

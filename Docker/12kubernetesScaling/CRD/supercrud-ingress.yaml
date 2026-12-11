@@ -1,0 +1,36 @@
+# Ingress (addon ingress di minikube) alternativo ai NodePort, un solo host per le due API:
+#   http://supercrud.<ip di minikube>.nip.io/api/...       -> supercrud-service (applicazione CRUD)
+#   http://supercrud.<ip di minikube>.nip.io/operator/...  -> supercrud-operator-api (operator)
+# MINIKUBE_IP viene sostituito da create_all.sh:
+#   sed "s/MINIKUBE_IP/$(minikube ip)/" supercrud-ingress.yaml | kubectl apply -f -
+# nip.io risolve supercrud.192.168.49.2.nip.io in 192.168.49.2: un host come supercrud.nip.io
+# non punterebbe a minikube.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: supercrud
+  namespace: scaling-crd
+  annotations:
+    # i path sono espressioni regolari: /api/items diventa /items ($2 = secondo gruppo)
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: supercrud.MINIKUBE_IP.nip.io
+      http:
+        paths:
+          - path: /api(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: supercrud-service
+                port:
+                  number: 80
+          - path: /operator(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: supercrud-operator-api
+                port:
+                  number: 8080

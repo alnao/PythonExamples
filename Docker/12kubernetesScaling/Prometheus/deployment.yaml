@@ -1,38 +1,95 @@
+# ServiceAccount dedicato: solo i pod task-metrics hanno accesso ai pod del namespace
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: task-metrics
+  namespace: scaling-prometheus
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: task-metrics
+  namespace: scaling-prometheus
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    # list: ridistribuzione dei task in /shutdown, patch: annotazione pod-deletion-cost
+    verbs: ["get", "list", "patch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: task-metrics
+  namespace: scaling-prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: task-metrics
+subjects:
+  - kind: ServiceAccount
+    name: task-metrics
+    namespace: scaling-prometheus
+
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: task-metrics
+  namespace: scaling-prometheus
   labels:
-    app: task-metrics # Corrisponde al ServiceMonitor
+    app: task-metrics
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: task-metrics  # Corrisponde al ServiceMonitor
+      app: task-metrics
   template:
     metadata:
       labels:
-        app: task-metrics # Corrisponde al ServiceMonitor
+        app: task-metrics
     spec:
+      serviceAccountName: task-metrics
+      terminationGracePeriodSeconds: 30   # tempo massimo per preStop + chiusura
       containers:
         - name: task-metrics
           image: task-metrics:latest
+          # immagine costruita dentro minikube: il kubelet non la scarica mai da un registry
+          # (se manca il pod va in ErrImageNeverPull; su un cluster reale usare IfNotPresent/Always)
           imagePullPolicy: Never
-#Cosa fa: Il kubelet non tenterà mai di scaricare l'immagine dal registry remoto. Userà solo le immagini che sono già presenti localmente sul nodo.
-#Quando usarlo: quando le immagini sono pre-caricate sui nodi o si ha un controllo molto stretto sulle versioni delle immagini e non si vuole che Kubernetes tenti alcun pull esterno. 
-#Se l'immagine non è presente localmente, il pod andrà in stato di errore (ErrImageNeverPull).
-#Cambiare questa proprietà nel caso di server remoti/reali
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LABEL_SELECTOR
+              value: app=task-metrics
+            - name: MAX_TASK_PER_POD
+              value: "50"
           ports:
-            - containerPort: 8000
-            - containerPort: 8001
-#          readinessProbe:
-#            httpGet:
-#              path: /current
-#              port: 8000
-#            initialDelaySeconds: 5
-#            periodSeconds: 10
+            - name: http
+              containerPort: 8000
+            - name: metrics
+              containerPort: 8001
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /current
+              port: 8000
+            periodSeconds: 5
           lifecycle:
-            preStop:
+            preStop:              # prima del SIGTERM: ridistribuisce i task agli altri pod
               httpGet:
                 path: /shutdown
                 port: 8000
@@ -42,15 +99,16 @@ apiVersion: v1
 kind: Service
 metadata:
   name: task-metrics
+  namespace: scaling-prometheus
   labels:
-    app: task-metrics          # necessario per il match con ServiceMonitor
+    app: task-metrics   # usata dal selector del ServiceMonitor
 spec:
   selector:
     app: task-metrics
   ports:
-    - port: 8001  
+    - name: metrics     # porta letta dal ServiceMonitor
+      port: 8001
       targetPort: 8001
-      name: metrics
-    - port: 8000
+    - name: http
+      port: 8000
       targetPort: 8000
-      name: http

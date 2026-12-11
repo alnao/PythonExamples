@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpu-burner
+  namespace: scaling-simple
+  labels:
+    app: cpu-burner
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cpu-burner
+  template:
+    metadata:
+      labels:
+        app: cpu-burner
+    spec:
+      containers:
+        - name: cpu-burner
+          image: cpu-burner:latest
+          # immagine costruita dentro minikube: non va mai scaricata da un registry
+          # (su un cluster reale usare un registry e IfNotPresent/Always)
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: CPU_PERCENT   # carico CPU iniziale di ogni nuovo pod, in % di un core
+              value: "1"
+            - name: MEM_PERCENT   # memoria iniziale di ogni nuovo pod, in % del limite
+              value: "0"
+          resources:
+            requests:             # l'HPA calcola l'utilizzo in percentuale delle requests
+              cpu: 500m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /current
+              port: 8000
+            periodSeconds: 5
+
+---
+# Service NodePort: le API sono raggiungibili da fuori su http://$(minikube ip):30090
+# (ogni chiamata arriva a un pod a caso, per un pod preciso usare kubectl exec)
+apiVersion: v1
+kind: Service
+metadata:
+  name: cpu-burner
+  namespace: scaling-simple
+  labels:
+    app: cpu-burner
+spec:
+  type: NodePort
+  selector:
+    app: cpu-burner
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      nodePort: 30090

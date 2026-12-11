@@ -1,0 +1,39 @@
+# HPA su CPU e memoria: Kubernetes calcola le repliche richieste da ogni metrica e usa la più alta
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: cpu-burner
+  namespace: scaling-simple
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cpu-burner
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50   # 50% delle requests (500m) = 250m di media per pod
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80   # 80% delle requests (128Mi) = circa 100Mi di media per pod
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 2                 # al massimo 2 pod in più ogni 15 secondi
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 60   # il default è 300s: ridotto per vedere prima lo scale-down
+      policies:
+        - type: Pods
+          value: 1                 # al massimo 1 pod in meno ogni 30 secondi
+          periodSeconds: 30

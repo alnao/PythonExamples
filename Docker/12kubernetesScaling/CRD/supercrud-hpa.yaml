@@ -1,0 +1,25 @@
+# HPA sulla risorsa Supercrud (non sul Deployment): grazie al subresource scale del CRD l'HPA
+# modifica spec.replicas del Supercrud e l'operator aggiorna il Deployment.
+# Mentre è attivo, l'HPA sovrascrive le repliche impostate con l'API /scale dell'operator.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: supercrud
+  namespace: scaling-crd
+spec:
+  scaleTargetRef:
+    apiVersion: example.alnao.it/v1
+    kind: Supercrud
+    name: supercrud
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50   # 50% delle requests (100m) = 50m di media per pod
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60   # il default è 300s: ridotto per vedere prima lo scale-down

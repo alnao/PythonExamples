@@ -1,201 +1,222 @@
+"""
+Operator SuperCrud: kopf e API REST (FastAPI) nello stesso processo.
+
+- kopf (thread principale): per ogni risorsa Supercrud crea e mantiene il Deployment
+  dell'applicazione CRUD (<nome>-deployment) e il suo Service NodePort (<nome>-service),
+  con ownerReference verso la risorsa: cancellandola Kubernetes cancella anche loro
+- timer ogni 10 secondi: ricrea gli oggetti mancanti e aggiorna lo status (repliche,
+  repliche pronte, selettore dei pod: servono a "kubectl scale" e all'HPA)
+- API REST (thread secondario, porta 8080): /status e /scale leggono e modificano le
+  risorse Supercrud nel cluster, quindi lo stato sopravvive ai riavvii dell'operator e
+  la risorsa resta l'unica fonte di verità: /scale cambia spec.replicas e l'operator
+  aggiorna il Deployment, come quando la modifica arriva da kubectl o dall'HPA
+"""
+import logging
+import os
+import threading
+
 import kopf
 import kubernetes
-from fastapi import FastAPI
 import uvicorn
-import asyncio
-import threading
-import os
-import logging
+from fastapi import FastAPI, HTTPException
+from kubernetes.client.exceptions import ApiException
 
-app = FastAPI()
-supercrud_data = {}  # Stato interno
+GROUP, VERSION, PLURAL = "example.alnao.it", "v1", "supercruds"
+NAMESPACE = os.getenv("WATCH_NAMESPACE", "default")
+DB_SECRET = os.getenv("DB_SECRET", "supercrud-db")       # secret con DB_NAME, DB_USER, DB_PASSWORD
+DB_HOST = os.getenv("DB_HOST", "postgres-service")
+API_PORT = int(os.getenv("API_PORT", "8080"))
+MAX_REPLICHE = 10                                         # come il maximum del CRD
 
-# Carica la configurazione del cluster
-kubernetes.config.load_incluster_config()
-api = kubernetes.client.AppsV1Api()
-core = kubernetes.client.CoreV1Api()
+app = FastAPI(title="supercrud-operator")
 
-# Ottieni un logger per la tua applicazione
-logger = logging.getLogger(__name__)
-# Configura il livello di logging (opzionale, Uvicorn lo sovrascrive a seconda del suo --log-level)
-logging.basicConfig(level=logging.INFO)
 
-# Kopf: Crea Deployment e Service
-@kopf.on.create('example.alnao.it', 'v1', 'supercruds')
-@kopf.on.update('example.alnao.it', 'v1', 'supercruds')
-def create_fn(spec, name, namespace, logger, **kwargs):
-    logger.info(f"Avviato create_fn {name} {namespace}")
-    image = spec.get('image')
-    replicas = spec.get('replicas', 1)
+def apps_api():
+    return kubernetes.client.AppsV1Api()
 
-    supercrud_data[name] = {'namespace': namespace}
 
-    # Deployment
-    deployment = {
+def core_api():
+    return kubernetes.client.CoreV1Api()
+
+
+def custom_api():
+    return kubernetes.client.CustomObjectsApi()
+
+
+def carica_config():
+    """Credenziali del client kubernetes: quelle del pod nel cluster, il kubeconfig in locale."""
+    try:
+        kubernetes.config.load_incluster_config()
+    except kubernetes.config.ConfigException:
+        kubernetes.config.load_kube_config()
+
+
+# ---------------------------------------------------------------- kopf: riconciliazione
+
+def labels(name):
+    return {"app": name}
+
+
+def selettore(name):
+    return ",".join(f"{k}={v}" for k, v in labels(name).items())
+
+
+def deployment_desiderato(name, spec):
+    return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": {"name": f"{name}-deployment"},
+        "metadata": {"name": f"{name}-deployment", "labels": labels(name)},
         "spec": {
-            "replicas": replicas,
-            "selector": {"matchLabels": {"app": name}},
+            "replicas": spec.get("replicas", 1),
+            "selector": {"matchLabels": labels(name)},
             "template": {
-                "metadata": {"labels": {"app": name}},
+                "metadata": {"labels": labels(name)},
                 "spec": {
                     "containers": [{
-                        "name": name,
-                        "image": image,
-                        "imagePullPolicy": "Never",
+                        "name": "app",
+                        "image": spec["image"],
+                        "imagePullPolicy": "IfNotPresent",   # usa l'immagine costruita in minikube se c'è
                         "ports": [{"containerPort": 8000}],
                         "env": [
-                            {"name": "DB_HOST", "value": "postgres-service"},
+                            {"name": "DB_HOST", "value": DB_HOST},
                             {"name": "DB_PORT", "value": "5432"},
-                            {"name": "DB_NAME", "value": "mydb"},
-                            {"name": "DB_USER", "value": "admin"},
-                            {"name": "DB_PASSWORD", "value": "secret"}
-                        ]
-                    }]
-                }
-            }
-        }
+                        ],
+                        "envFrom": [{"secretRef": {"name": DB_SECRET}}],
+                        # le requests servono all'HPA per calcolare l'utilizzo di CPU
+                        "resources": {
+                            "requests": {"cpu": "100m", "memory": "64Mi"},
+                            "limits": {"cpu": "500m", "memory": "256Mi"},
+                        },
+                        "readinessProbe": {"httpGet": {"path": "/healthz", "port": 8000}, "periodSeconds": 5},
+                    }],
+                },
+            },
+        },
     }
-    
-    try:
-        # Prova a creare il deployment
-        api.create_namespaced_deployment(namespace, deployment)
-        logger.info(f"Deployment '{name}-deployment' creato")
-    except kubernetes.client.exceptions.ApiException as e:
-        if e.status == 409:  # Conflict - già esistente
-            # Aggiorna il deployment esistente
-            api.patch_namespaced_deployment(name=f"{name}-deployment", namespace=namespace, body=deployment)
-            logger.info(f"Deployment '{name}-deployment' aggiornato")
-        else:
-            raise
 
-    # Service
-    service = {
+
+def service_desiderato(name, spec):
+    porta = {"name": "http", "port": 80, "targetPort": 8000}
+    if spec.get("nodePort"):
+        porta["nodePort"] = spec["nodePort"]
+    return {
         "apiVersion": "v1",
         "kind": "Service",
-        "metadata": {"name": f"{name}-service"},
-        "spec": {
-            "selector": {"app": name},
-            "type": "NodePort", #nota : il nodePort serve per esporre verso esterno, alternativa al "type": "LoadBalancer", 
-            "ports": [{"port": 80, "targetPort": 8000, "nodePort": 30081}]
-        }
+        "metadata": {"name": f"{name}-service", "labels": labels(name)},
+        # NodePort: raggiungibile da fuori su http://$(minikube ip):<nodePort>
+        "spec": {"type": "NodePort", "selector": labels(name), "ports": [porta]},
     }
-    
+
+
+def crea_o_aggiorna(create, patch, namespace, oggetto):
+    """Crea l'oggetto o, se esiste già (409), lo aggiorna con una patch: operazione idempotente."""
     try:
-        core.create_namespaced_service(namespace, service)
-        logger.info(f"Service '{name}-service' creato")
-    except kubernetes.client.exceptions.ApiException as e:
-        if e.status == 409:  # Conflict - già esistente
-            core.patch_namespaced_service(name=f"{name}-service", namespace=namespace, body=service)
-            logger.info(f"Service '{name}-service' aggiornato")
-        else:
+        create(namespace, oggetto)
+        return "creato"
+    except ApiException as e:
+        if e.status != 409:
             raise
+    patch(oggetto["metadata"]["name"], namespace, oggetto)
+    return "aggiornato"
 
-    logger.info(f"supercrud '{name}' creato con {replicas} repliche.")
+
+def riconcilia(body, spec, name, namespace):
+    deployment = deployment_desiderato(name, spec)
+    service = service_desiderato(name, spec)
+    kopf.adopt([deployment, service], owner=body)   # ownerReference, namespace e label della risorsa
+    apps, core = apps_api(), core_api()
+    return {
+        "deployment": crea_o_aggiorna(apps.create_namespaced_deployment, apps.patch_namespaced_deployment,
+                                      namespace, deployment),
+        "service": crea_o_aggiorna(core.create_namespaced_service, core.patch_namespaced_service,
+                                   namespace, service),
+    }
 
 
-# Gestione della cancellazione
-@kopf.on.delete('example.alnao.it', 'v1', 'supercruds')
-def delete_fn(name, namespace, logger, **kwargs):
-    logger.info(f"Avviato delete_fn {name} {namespace}")
+@kopf.on.create(GROUP, VERSION, PLURAL)
+@kopf.on.update(GROUP, VERSION, PLURAL, field="spec")
+@kopf.on.resume(GROUP, VERSION, PLURAL)
+def applica_spec(body, spec, name, namespace, patch, logger, **_):
+    esiti = riconcilia(body, spec, name, namespace)
+    logger.info(f"Supercrud '{name}': deployment {esiti['deployment']}, service {esiti['service']}, "
+                f"{spec.get('replicas', 1)} repliche di {spec['image']}")
+    patch.status["selector"] = selettore(name)
+
+
+@kopf.timer(GROUP, VERSION, PLURAL, interval=10, initial_delay=5)
+def controlla(body, spec, name, namespace, patch, logger, **_):
+    """Ricrea ciò che manca e copia nello status lo stato del Deployment."""
+    for oggetto, esito in riconcilia(body, spec, name, namespace).items():
+        if esito == "creato":
+            logger.warning(f"{oggetto} di '{name}' mancante: ricreato")
+    deployment = apps_api().read_namespaced_deployment(f"{name}-deployment", namespace)
+    patch.status["replicas"] = deployment.status.replicas or 0
+    patch.status["readyReplicas"] = deployment.status.ready_replicas or 0
+    patch.status["selector"] = selettore(name)
+
+
+# ---------------------------------------------------------------- API REST
+
+def riepilogo(risorsa):
+    spec, status = risorsa.get("spec", {}), risorsa.get("status", {})
+    return {
+        "name": risorsa["metadata"]["name"],
+        "namespace": risorsa["metadata"]["namespace"],
+        "image": spec.get("image"),
+        "replicas": spec.get("replicas"),
+        "readyReplicas": status.get("readyReplicas", 0),
+        "nodePort": spec.get("nodePort"),
+    }
+
+
+def leggi(name):
     try:
-        # Elimina il deployment
-        api.delete_namespaced_deployment(name=f"{name}-deployment", namespace=namespace)
-        logger.info(f"Deployment '{name}-deployment' eliminato")
-    except kubernetes.client.exceptions.ApiException as e:
-        if e.status != 404:  # Ignora se non trovato
-            logger.error(f"Errore eliminando deployment: {e}")
-    
-    try:
-        # Elimina il service
-        core.delete_namespaced_service(name=f"{name}-service", namespace=namespace)
-        logger.info(f"Service '{name}-service' eliminato")
-    except kubernetes.client.exceptions.ApiException as e:
-        if e.status != 404:  # Ignora se non trovato
-            logger.error(f"Errore eliminando service: {e}")
-    
-    # Rimuovi dallo stato interno
-    if name in supercrud_data:
-        del supercrud_data[name]
-    
-    logger.info(f"supercrud '{name}' eliminato.")
+        return custom_api().get_namespaced_custom_object(GROUP, VERSION, NAMESPACE, PLURAL, name)
+    except ApiException as e:
+        if e.status == 404:
+            raise HTTPException(status_code=404, detail=f"supercrud '{name}' non trovato")
+        raise
 
 
-# FastAPI: API per scalare un supercrud
-@app.get("/scale/{name}/{replicas}")
-async def scale_supercrud(name: str, replicas: int):
-    logger.info(f"Avviato scale_supercrud {name} {replicas}")
-    if name not in supercrud_data:
-        return {"error": "supercrud not found"}
-    namespace = supercrud_data[name]['namespace']
-    deployment_name = f"{name}-deployment"
-
-    body = {"spec": {"replicas": replicas}}
-    try:
-        api.patch_namespaced_deployment(name=deployment_name, namespace=namespace, body=body)
-        return {"status": "updated", "name": name, "replicas": replicas}
-    except kubernetes.client.exceptions.ApiException as e:
-        return {"error": f"Failed to scale: {e}"}
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok"}
 
 
-# API per ottenere lo stato dei supercruds
 @app.get("/status")
-async def get_status():
-    return {"supercruds": supercrud_data}
+def stato():
+    risorse = custom_api().list_namespaced_custom_object(GROUP, VERSION, NAMESPACE, PLURAL)["items"]
+    return {"supercruds": [riepilogo(r) for r in risorse]}
 
 
-# API per ottenere informazioni su un supercrud specifico
 @app.get("/status/{name}")
-async def get_supercrud_status(name: str):
-    logger.info(f"Avviato get_supercrud_status {name}")
-    if name not in supercrud_data:
-        return {"error": "supercrud not found"}
-    
-    namespace = supercrud_data[name]['namespace']
-    deployment_name = f"{name}-deployment"
-    
-    try:
-        deployment = api.read_namespaced_deployment(name=deployment_name, namespace=namespace)
-        return {
-            "name": name,
-            "namespace": namespace,
-            "replicas": deployment.spec.replicas,
-            "ready_replicas": deployment.status.ready_replicas or 0,
-            "available_replicas": deployment.status.available_replicas or 0
-        }
-    except kubernetes.client.exceptions.ApiException as e:
-        return {"error": f"Failed to get status: {e}"}
+def stato_risorsa(name: str):
+    return riepilogo(leggi(name))
 
 
-def run_kopf():
-    logger.info(f"Avviato run_kopf")
-    kopf.configure(verbose=True)
-    asyncio.run(kopf.operator())
+@app.get("/scale/{name}/{replicas}")
+def scala(name: str, replicas: int):
+    """Imposta spec.replicas della risorsa: poi l'operator aggiorna il Deployment."""
+    if not 0 <= replicas <= MAX_REPLICHE:
+        raise HTTPException(status_code=422, detail=f"replicas deve essere tra 0 e {MAX_REPLICHE}")
+    leggi(name)
+    custom_api().patch_namespaced_custom_object(
+        GROUP, VERSION, NAMESPACE, PLURAL, name, {"spec": {"replicas": replicas}})
+    return {"status": "updated", "name": name, "replicas": replicas}
 
 
-def run_fastapi():
-    logger.info(f"Avviato run_fastapi")
-    config = uvicorn.Config(app, host="0.0.0.0", port=8080, log_level="info")
-    server = uvicorn.Server(config)
-    asyncio.run(server.serve())
+# ---------------------------------------------------------------- avvio
+
+def avvia_api():
+    # fuori dal thread principale uvicorn non installa i gestori dei segnali: SIGTERM resta a kopf
+    uvicorn.run(app, host="0.0.0.0", port=API_PORT, log_level="info")
 
 
 def main():
-    logger.info(f"Avvia Kopf e FastAPI in thread separati")
-    # Thread per Kopf
-    kopf_thread = threading.Thread(target=run_kopf, daemon=True)
-    kopf_thread.start()
-    
-    # Thread per FastAPI (questo diventa il thread principale)
-    fastapi_thread = threading.Thread(target=run_fastapi)
-    fastapi_thread.start()
-    
-    # Aspetta che i thread terminino
-    logger.info(f"Avviati, ora mi metto in attesa che entrambi terminino")
-    kopf_thread.join()
-    fastapi_thread.join()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    carica_config()
+    threading.Thread(target=avvia_api, name="api", daemon=True).start()
+    kopf.run(standalone=True, namespaces=[NAMESPACE])
 
 
 if __name__ == "__main__":

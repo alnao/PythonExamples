@@ -1,20 +1,21 @@
-# serviceMonitor.yaml - versione corretta
+# Dice a Prometheus (kube-prometheus-stack) di leggere la metrica numero_task dal Service task-metrics
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: task-metrics-monitor
-  namespace: monitoring  # o il namespace corretto
+  name: task-metrics
+  namespace: monitoring
   labels:
-    release: prometheus # deve corrispondere al tuo Prometheus verifica con "kubectl get prometheus -A"
+    # label usata di default dal chart per scegliere i ServiceMonitor; con
+    # serviceMonitorSelectorNilUsesHelmValues=false Prometheus li legge comunque tutti
+    release: prometheus
 spec:
   namespaceSelector:
     matchNames:
-      - default  # namespace dove è deployata la tua app
+      - scaling-prometheus   # namespace del Service task-metrics
   selector:
     matchLabels:
-      app: task-metrics
-      app: custom-metrics-apiserver # CAMBIATO: Deve corrispondere al label del tuo Deployment/Service
+      app: task-metrics      # label del Service task-metrics
   endpoints:
-  - port: metrics
-    interval: 30s
-    path: /metrics
+    - port: metrics
+      path: /metrics
+      interval: 15s

@@ -1,0 +1,11 @@
+# Risorsa di esempio: l'operator crea supercrud-deployment e supercrud-service (NodePort 30081).
+# Va cancellata prima dell'operator: la cancellazione aspetta che kopf tolga il proprio finalizer.
+apiVersion: example.alnao.it/v1
+kind: Supercrud
+metadata:
+  name: supercrud
+  namespace: scaling-crd
+spec:
+  image: supercrud-application:latest
+  replicas: 1
+  nodePort: 30081

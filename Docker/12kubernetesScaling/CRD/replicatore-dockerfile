@@ -1,9 +1,10 @@
-# Dockerfile
-FROM python:3.11-slim
-WORKDIR /app
-COPY replicatore-controller.py /app/controller.py
-RUN pip install kopf kubernetes
-CMD ["kopf", "run", "--standalone", "--verbose", "/app/controller.py"]
+FROM python:3.13-slim
 
-# docker build -t replicatore-operator -f ./replicatore-dockerfile  .
-# minikube image load  replicatore-operator
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY replicatore-controller.py controller.py
+
+# Default per un "docker run" locale; nel cluster il comando (namespace osservato e
+# liveness) viene impostato dal Deployment in replicatore-operator.yaml
+CMD ["kopf", "run", "--standalone", "--all-namespaces", "/app/controller.py"]

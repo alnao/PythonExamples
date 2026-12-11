@@ -1,7 +1,9 @@
+# HPA sulla custom metric custom_numero_task (Prometheus -> prometheus-adapter -> custom.metrics.k8s.io)
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: task-metrics-hpa
+  name: task-metrics-hpa   # nome usato anche dal pannello "HPA Status" della dashboard Grafana
+  namespace: scaling-prometheus
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -16,27 +18,29 @@ spec:
           name: custom_numero_task
         target:
           type: AverageValue
-          averageValue: "50"
+          averageValue: "50"             # in media al massimo 50 task per pod
   behavior:
     scaleUp:
-      stabilizationWindowSeconds: 20    # Aspetta 20 secondi prima di scalare up
+      stabilizationWindowSeconds: 20     # aspetta 20 secondi prima di scalare up
       policies:
-      - type: Percent
-        value: 50                       # Solo 50% di aumento per volta
-        periodSeconds: 15
-      - type: Pods
-        value: 1                        # Massimo 1 pod per volta
-        periodSeconds: 15
-      selectPolicy: Min                 # Prende il più conservativo
+        - type: Percent
+          value: 50                      # al massimo +50% per volta
+          periodSeconds: 15
+        - type: Pods
+          value: 1                       # al massimo 1 pod per volta
+          periodSeconds: 15
+      selectPolicy: Min                  # usa la policy più conservativa
     scaleDown:
-      stabilizationWindowSeconds: 30   # Aspetta 30 secondi prima di scalare down
+      stabilizationWindowSeconds: 30     # aspetta 30 secondi prima di scalare down
       policies:
-      - type: Percent
-        value: 50
-        periodSeconds: 15
-      - type: Pods
-        value: 1
-        periodSeconds: 15
+        - type: Percent
+          value: 50
+          periodSeconds: 15
+        - type: Pods
+          value: 1
+          periodSeconds: 15
       selectPolicy: Min
-#    scaleDown:
-#      selectPolicy: Disabled # Questo vieta esplicitamente lo scale-down
+      # per vietare lo scale-down (i pod non vengono mai terminati dall'HPA) sostituire
+      # tutto il blocco scaleDown con:
+      #   scaleDown:
+      #     selectPolicy: Disabled

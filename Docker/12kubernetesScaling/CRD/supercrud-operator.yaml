@@ -1,0 +1,146 @@
+# Operator SuperCrud (kopf + API REST): ServiceAccount, permessi, Deployment e Service NodePort
+# nel namespace scaling-crd
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: supercrud-operator
+  namespace: scaling-crd
+
+---
+# Permessi a livello di cluster richiesti da kopf per osservare CRD e namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: supercrud-operator
+rules:
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["list", "watch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: supercrud-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: supercrud-operator
+subjects:
+  - kind: ServiceAccount
+    name: supercrud-operator
+    namespace: scaling-crd
+
+---
+# Permessi nel solo namespace scaling-crd: le risorse che l'operator legge, crea e aggiorna
+# (la cancellazione di Deployment e Service la fa Kubernetes grazie all'ownerReference)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: supercrud-operator
+  namespace: scaling-crd
+rules:
+  - apiGroups: ["example.alnao.it"]
+    resources: ["supercruds"]
+    verbs: ["get", "list", "watch", "patch"]   # patch: kopf e l'API /scale
+  - apiGroups: ["example.alnao.it"]
+    resources: ["supercruds/status"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["example.alnao.it"]
+    resources: ["supercruds/finalizers"]       # ownerReference con blockOwnerDeletion
+    verbs: ["update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["", "events.k8s.io"]
+    resources: ["events"]                      # kopf registra gli eventi sulle risorse
+    verbs: ["create"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: supercrud-operator
+  namespace: scaling-crd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: supercrud-operator
+subjects:
+  - kind: ServiceAccount
+    name: supercrud-operator
+    namespace: scaling-crd
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: supercrud-operator
+  namespace: scaling-crd
+  labels:
+    app: supercrud-operator
+spec:
+  replicas: 1          # un solo operator: kopf gira in modalità standalone, senza peering
+  selector:
+    matchLabels:
+      app: supercrud-operator
+  template:
+    metadata:
+      labels:
+        app: supercrud-operator
+    spec:
+      serviceAccountName: supercrud-operator
+      containers:
+        - name: controller
+          image: supercrud-controller:latest
+          imagePullPolicy: Never   # immagine costruita dentro minikube
+          env:
+            - name: WATCH_NAMESPACE      # l'operator gestisce i Supercrud del proprio namespace
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+
+---
+# API REST dell'operator raggiungibili da fuori su http://$(minikube ip):30080
+apiVersion: v1
+kind: Service
+metadata:
+  name: supercrud-operator-api
+  namespace: scaling-crd
+spec:
+  type: NodePort
+  selector:
+    app: supercrud-operator
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080

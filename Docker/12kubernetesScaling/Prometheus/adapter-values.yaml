@@ -1,39 +1,25 @@
-# adapter-values.yaml
+# Valori del chart prometheus-community/prometheus-adapter: espone numero_task come
+# custom metric "custom_numero_task" nell'API custom.metrics.k8s.io letta dall'HPA
 prometheus:
-      #url: http://prometheus-operated.monitoring.svc.cluster.local
-        #url: http://prometheus-kube-prometheus-prometheus.monitoring.svc.cluster.local
-    # url vuoto http://prometheus-prometheus-kube-prometheus-prometheus-0.prometheus-operated.monitoring.svc.cluster.local
-    # url corretto non risolto prometheus-kube-prometheus-prometheus
-    # url: 10.96.100.95  IP ma non giusto usarlo
-  url: http://prometheus-prometheus-kube-prometheus-prometheus-0.prometheus-operated.monitoring.svc.cluster.local
+  # Service stabile creato da kube-prometheus-stack (release "prometheus", namespace "monitoring").
+  # Alternativa equivalente: http://prometheus-operated.monitoring.svc (Service headless dell'operator).
+  # Evitare l'indirizzo di un singolo pod (...-prometheus-0.prometheus-operated...): cambia se il pod viene ricreato.
+  url: http://prometheus-kube-prometheus-prometheus.monitoring.svc
   port: 9090
+  path: ""
+
 rules:
-  default: false
+  default: false   # solo la regola qui sotto, niente metriche predefinite
   custom:
-    - seriesQuery: 'numero_task{pod!=""}'
+    - seriesQuery: 'numero_task{namespace!="",pod!=""}'
       resources:
         overrides:
-          pod: { resource: "pod" }
-          namespace: { resource: "namespace" }
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
       name:
-        matches: "numero_task"
+        matches: "^numero_task$"
         as: "custom_numero_task"
-      metricsQuery: 'avg(numero_task{<<.LabelMatchers>>}) by (<<.GroupBy>>)'
-rbac:
-  create: true
-serviceAccount:
-  create: true
+      metricsQuery: 'avg(<<.Series>>{<<.LabelMatchers>>}) by (<<.GroupBy>>)'
 
-logLevel: 10
-
-#rules:
-#  default: false
-#  custom:
-#    - seriesQuery: 'numero_task{pod!=""}'
-#      resources:
-#        overrides:
-#          pod: { resource: "pod" }
-#      name:
-#        matches: "numero_task"
-#        as: "custom_numero_task"
-#      metricsQuery: 'avg(numero_task{<<.LabelMatchers>>}) by (<<.GroupBy>>)'
+# 4 = livello normale; alzarlo (es. 10) solo per il debug delle query verso Prometheus
+logLevel: 4
