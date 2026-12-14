@@ -1,45 +1,56 @@
-from python.providers.abstract_cli_provider import AbstractCLIProvider
-import subprocess
+"""Claude Code in modalità non interattiva: claude -p "<prompt>" --output-format json.
+
+- --permission-mode (CLAUDE_PERMISSION_MODE, default acceptEdits): senza un permesso esplicito
+  Claude in modalità -p non può modificare i file; gli altri provider usano già --yolo/--allow-all;
+- --allowedTools / --disallowedTools: comandi consentiti (es. i test) e vietati (git che scrive);
+- --output-format json: esito (is_error), sessione (per --resume) e costo della chiamata;
+- rimosso -w: nelle versioni recenti è --worktree e le modifiche finirebbero in un worktree
+  separato, fuori dal workspace dove il runner fa i commit.
+"""
+
+import json
+
+from python.config import settings
+from python.providers.abstract_cli_provider import GENERIC_RATE_LIMIT_KEYWORDS, AbstractCLIProvider
+
 
 class ClaudeCLIProvider(AbstractCLIProvider):
-    def __init__(self, model_name: str = None):
-        self.model_name = model_name
+    name = "claude"
+    supports_resume = True
+    rate_limit_keywords = GENERIC_RATE_LIMIT_KEYWORDS + (
+        "you've hit your limit",
+        "usage limit reached",
+        "overloaded",
+    )
 
-    def execute(self, prompt: str, log_cb, cwd: str = None) -> dict:
-        cmd = ['claude']
-        # Use --model if a specific one is provided
-        if self.model_name and self.model_name.lower() not in ['claude', '']:
-            cmd.extend(['--model', self.model_name])
-        cmd.extend(['-w', '-p', prompt])
-        
-        log_cb(f"EXEC CMD: {' '.join(cmd)}")
+    def build_command(self, prompt: str, resume_session_id: str | None = None) -> list[str]:
+        cfg = settings()
+        cmd = ["claude"]
+        if self.model_name and self.model_name.lower() not in ("claude", ""):
+            cmd += ["--model", self.model_name]
+        cmd += ["--output-format", "json"]
+        if cfg.claude_permission_mode:
+            cmd += ["--permission-mode", cfg.claude_permission_mode]
+        if cfg.claude_allowed_tools:
+            cmd += ["--allowedTools", cfg.claude_allowed_tools]
+        if cfg.claude_disallowed_tools:
+            cmd += ["--disallowedTools", cfg.claude_disallowed_tools]
+        if resume_session_id:
+            cmd += ["--resume", resume_session_id]
+        # -p (--print) per ultimo: le opzioni con più valori sopra non "mangiano" il prompt
+        cmd += ["-p", prompt]
+        return cmd
+
+    def parse_output(self, stdout: str) -> dict:
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=cwd)
-            if result.stdout: log_cb(f"STDOUT: {result.stdout.strip()[:300]}...")
-            if result.stderr: log_cb(f"STDERR: {result.stderr.strip()[:300]}...")
-            if "issue with the selected model" in result.stderr or "issue with the selected model" in result.stdout: 
-                log_cb(f"STDOUT FIX: {result.stdout.strip()[:300]}...")
-                return {"stdout": result.stdout, "stderr": result.stderr, "code": 1}                
-            return {"stdout": result.stdout, "stderr": result.stderr, "code": result.returncode}
-        except Exception as e:
-            log_cb(f"EXEC ERROR: {str(e)}")
-            return {"stdout": f"Error executing Claude: {str(e)}", "stderr": str(e), "code": 1}
-
-    def check_rate_limit(self, response: str) -> bool:
-        """
-        Check if the response indicates a rate limit.
-        """
-        resp = str(response).lower()
-        keywords = [
-            "you've hit your limit",
-            #"rate limit", 
-            #"rate_limit", 
-            #"quota exceeded", 
-            #"quota_exceeded", 
-            #"exhausted", 
-            #"429", 
-            #"out of credits", 
-            #"insufficient credits", 
-            #"limit exceeded"
-        ]
-        return any(k in resp for k in keywords)
+            data = json.loads(stdout)
+        except json.JSONDecodeError:
+            return {"text": stdout}
+        if not isinstance(data, dict):
+            return {"text": stdout}
+        return {
+            "text": str(data.get("result") or ""),
+            "is_error": bool(data.get("is_error")),
+            "session_id": data.get("session_id"),
+            "cost_usd": data.get("total_cost_usd"),
+        }

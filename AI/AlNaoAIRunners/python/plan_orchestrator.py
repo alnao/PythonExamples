@@ -1,180 +1,199 @@
-from python.logger import log_plan
-import os
-import re
-from datetime import datetime
-from python.database import Plan, Task, db_session
+"""Esecuzione di un piano: preparazione del workspace git, task in sequenza, commit, report e push.
+
+Prima esecuzione: (pulizia del workspace) -> clone/pull del main branch -> work branch.
+Ripresa (dopo WAITING_CREDITS, stop o riavvio): il workspace esistente resta com'è, si torna
+sul work branch e si riparte dal primo task non completato, dallo stato del file system.
+"""
+
+import shutil
+import time
+import traceback
+from collections.abc import Callable
+from pathlib import Path
+
+from python.config import settings
+from python.database import (
+    COMPLETED,
+    FAILED,
+    PENDING,
+    RUNNING,
+    SKIPPED,
+    STOPPED,
+    WAITING_CREDITS,
+    Plan,
+    Task,
+    db_session,
+    utcnow,
+)
+from python.git_manager import GitManager, normalize_repo_url
+from python.logger import (
+    PlanLogger,
+    get_logger,
+    plan_folder_name,
+    plan_log_path,
+    plan_summary,
+)
+from python.security import resolve_base_dir, workspace_path
 from python.single_step_runner import SingleStepRunner
-from python.git_manager import GitManager
-from python.logger import get_logger
+from python.text_utils import commit_message
 
 logger = get_logger(__name__)
-UNAMED="unnamed"
 
+RUNNABLE_TASK_STATUSES = (PENDING, WAITING_CREDITS, RUNNING)
 
-def slugify(text):
-    if not text: return UNAMED
-    return re.sub(r'[^a-z0-9]+', '-', str(text).lower()).strip('-')
 
 class PlanOrchestrator:
-    def __init__(self, repo_url: str, workspace_dir: str, logs_path: str):
-        self.repo_url = repo_url
-        self.workspace_dir = workspace_dir
-        self.logs_path = logs_path
+    def __init__(
+        self,
+        git_factory: Callable[..., GitManager] = GitManager,
+        runner_factory: Callable[..., SingleStepRunner] = SingleStepRunner,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.git_factory = git_factory
+        self.runner_factory = runner_factory
+        self.sleep = sleep
 
-    def _log(self, plan_id: str, msg: str, title: str = None):
-        slug_title = slugify(title)
-        if slug_title==UNAMED:
-            return
-        plan_folder = f"{plan_id}-{slug_title}"
-        plan_logs_dir = os.path.join(self.logs_path, plan_folder)
-        os.makedirs(plan_logs_dir, exist_ok=True)
-        orchestrator_log = os.path.join(plan_logs_dir, f"{plan_id}.log")
-        with open(orchestrator_log, "a") as f:
-            f.write(f"[{datetime.utcnow().isoformat()}] {msg}\n")
-        logger.info(f"[{plan_id}] {msg}")
+    def _stop_requested(self, plan_id: str) -> bool:
+        return bool(db_session.query(Plan.stop_requested).filter(Plan.id == plan_id).scalar())
 
-    def execute_plan(self, plan_id: str):
-        plan = db_session.query(Plan).get(plan_id)
-        if not plan:
-            return
-
-        def log_cb(msg):
-            self._log(plan.id, msg, title=plan.title)
-
-        plan.status = 'RUNNING'
+    def _set_plan(self, plan: Plan, status: str, error: str | None = None) -> str:
+        plan.status = status
+        plan.error_message = error
+        if status in (COMPLETED, FAILED):
+            plan.finished_at = utcnow()
         db_session.commit()
-        
-        slug_title = slugify(plan.title)
-        plan_folder = f"{plan.id}-{slug_title}"
-        plan_folder_into_repo=f"{plan.id}-{slug_title}"
+        return status
 
-        # Ensure workspace is a subfolder of base_dir to avoid "not a git repo" on base_dir itself
-        workspace_dir_name = os.getenv('REPO_WORKSPACE_DIR_NAME', 'workspace')
-        base_path = plan.base_dir if plan.base_dir else self.workspace_dir
-        
-        if getattr(plan, 'clean_base_dir', False) and os.path.exists(base_path):
-            self._log(plan.id, f"Cleaning base directory '{base_path}' as requested...", title=plan.title)
-            import shutil
-            for filename in os.listdir(base_path):
-                file_path = os.path.join(base_path, filename)
-                try:
-                    if os.path.isfile(file_path) or os.path.islink(file_path):
-                        os.unlink(file_path)
-                    elif os.path.isdir(file_path):
-                        shutil.rmtree(file_path)
-                except Exception as e:
-                    self._log(plan.id, f"Failed to delete {file_path}. Reason: {e}", title=plan.title)
-            self._log(plan.id, f"Finished cleaning base directory '{base_path}'", title=plan.title)
-        
-        # Log complete plan information, including the list of tasks and their details
+    def execute_plan(self, plan_id: str) -> str | None:
+        plan = db_session.get(Plan, plan_id)
+        if plan is None:
+            logger.warning("Piano %s non trovato", plan_id)
+            return None
+        cfg = settings()
+        log = PlanLogger(plan)
         tasks = db_session.query(Task).filter_by(plan_id=plan.id).order_by(Task.step_order).all()
-        log_plan(self._log,plan,tasks)
-
-        workspace_path = os.path.join(base_path, workspace_dir_name)
-        
-        git = GitManager(self.repo_url, workspace_path, log_cb)
-        runner = SingleStepRunner(workspace_path, self.logs_path, log_cb, plan_folder=plan_folder_into_repo, plan_title=plan.title)
-        
-        main_branch = plan.branch
-        work_branch = plan.work_branch or os.getenv('WORK_BRANCH', 'alnao-ai-agent')
-        agent_logs_dir_name = os.getenv('REPO_AGENT_LOGS_DIR', '.alNaoAgentLogs')
-
-        self._log(plan.id, f"Plan started. Main branch: {main_branch}, Work branch: {work_branch}", title=plan.title)
+        # prima esecuzione: mai partito e nessun task eseguito (i piani delle versioni precedenti
+        # non hanno started_at anche se alcuni task sono già stati eseguiti)
+        # (anche un piano fallito prima del primo task, per esempio al clone, riparte da capo)
+        first_run = all(t.status == PENDING and not t.started_at for t in tasks)
+        plan.status = RUNNING
+        plan.started_at = plan.started_at or utcnow()
+        plan.error_message = None
+        db_session.commit()
 
         try:
-            # Step 1: Clone/pull the main branch
-            self._log(plan_id, f"Cloning/pulling main branch '{main_branch}'...")
-            git.clone_or_pull(main_branch)
-            self._log(plan_id, f"Main branch '{main_branch}' ready.")
-
-            # Step 2: Setup work branch (create or sync with main)
-            self._log(plan_id, f"Setting up work branch '{work_branch}'...")
-            git.setup_work_branch(main_branch, work_branch)
-            self._log(plan_id, f"Work branch '{work_branch}' ready.")
-
-            # Step 3: Execute tasks on the work branch
-            tasks = db_session.query(Task).filter_by(plan_id=plan.id)\
-                .filter(Task.status.in_(['PENDING', 'WAITING_CREDITS']))\
-                .order_by(Task.step_order).all()
-
-            for task in tasks:
-                self._log(plan_id, f"--------------------------------------------------------------------------")                    
-                self._log(plan_id, f"Executing Step {task.step_order} with agent {task.agent}...")
-                task.status = 'RUNNING'
-                db_session.commit()
-
-                result = runner.run_task(task.id)
-
-                if result['status'] == 'WAITING_CREDITS':
-
-                    self._log(plan_id, f"Step {task.step_order} hit rate limit. retring in 1 minute")
-
-                    plan.status = 'WAITING_CREDITS'
-                    db_session.commit()
-                    return
-
-                if result['status'] == 'FAILED':
-                    self._log(plan_id, f"Step {task.step_order} failed.")
-                    plan.status = 'FAILED'
-                    db_session.commit()
-                    return
-
-                if task.commit_after_task:
-                    prefix = f"{plan.commit_prefix}: " if plan.commit_prefix else ""
-                    suffix = plan.commit_suffix or ""
-                    full_commit_msg = f"{prefix}{task.commit_msg or ''}{suffix}"
-                    commit_hash = git.commit_step(full_commit_msg)
-                    task.last_commit_hash = commit_hash
-                    db_session.commit()
-                    self._log(plan_id, f"Step {task.step_order} completed. Commit: {commit_hash}")
-                else:
-                    self._log(plan_id, f"Step {task.step_order} completed. (No commit executed as requested)")
-
-                # Apply inter-task delay if there are more tasks to run
-                if task != tasks[-1]:
-                    delay = plan.task_delay_seconds if plan.task_delay_seconds is not None else int(os.getenv('TASK_DELAY_SECONDS', 30))
-                    if delay > 0:
-                        self._log(plan_id, f"Waiting {delay} seconds before next task...")
-                        import time
-                        time.sleep(delay)
-
-            # Step 4: Copy logs to repo
-            import shutil
-            self._log(plan_id, "All tasks complete. Logging overall modified files and copying logs to repo...", title=plan.title)
-            
-            # Get all modified files since main branch
-            diff_res = git._run_soft(['git', '-C', workspace_path, 'diff', f'origin/{main_branch}', 'HEAD', '--name-status'])
-            diff_output = diff_res.stdout.strip() if diff_res.returncode == 0 else ""
-            if diff_output:
-                self._log(plan_id, f"Overall files modified/added/removed in this plan:\n{diff_output}", title=plan.title)
-            else:
-                self._log(plan_id, "No files modified/added/removed in this plan.", title=plan.title)
-                
-            repo_logs_dir = os.path.join(workspace_path, agent_logs_dir_name, plan_folder_into_repo)
-            os.makedirs(repo_logs_dir, exist_ok=True)
-            plan_logs_dir = os.path.join(self.logs_path, plan_folder)
-            if os.path.exists(plan_logs_dir):
-                for f in os.listdir(plan_logs_dir):
-                    if f.startswith('worker.log') or f.endswith(f".log"): # or f.endswith('.md'):
-                        shutil.copy2(os.path.join(plan_logs_dir, f), repo_logs_dir)
-            
-            prefix = f"{plan.commit_prefix}: " if plan.commit_prefix else ""
-            suffix = plan.commit_suffix or ""
-            report_commit_msg = f"{prefix} final report {suffix}"
-            git.commit_step(report_commit_msg)
-            
-            # Step 5: Push only the work branch if requested
-            if plan.push_final:
-                self._log(plan_id, f"Logs committed. Pushing work branch '{work_branch}'...", title=plan.title)
-                git.push(work_branch)
-            else:
-                self._log(plan_id, f"Logs committed. (Pushing work branch skipped as requested)", title=plan.title)
-            plan.status = 'COMPLETED'
-            db_session.commit()
-            self._log(plan_id, "Plan execution finished successfully.")
-
+            return self._run(plan, tasks, log, first_run, cfg)
         except Exception as e:
-            plan.status = 'FAILED'
-            db_session.commit()
-            self._log(plan_id, f"Plan failed with exception: {str(e)}")
+            # prima questo messaggio non veniva scritto da nessuna parte (log senza titolo scartati)
+            log(f"Piano fallito con eccezione: {e}")
+            logger.error("Piano %s fallito:\n%s", plan.id, traceback.format_exc())
+            db_session.rollback()
+            plan = db_session.get(Plan, plan_id)
+            return self._set_plan(plan, FAILED, str(e))
 
+    def _run(self, plan: Plan, tasks: list[Task], log: PlanLogger, first_run: bool, cfg) -> str:
+        if first_run:
+            log(plan_summary(plan, tasks))
+        else:
+            log(f"Ripresa del piano (stato dei task: {', '.join(f'{t.step_order}={t.status}' for t in tasks)})")
+
+        base_dir = resolve_base_dir(plan.base_dir)
+        workspace = workspace_path(base_dir)
+        main_branch = plan.branch
+        work_branch = plan.work_branch or cfg.work_branch
+        if not (plan.repo_url or cfg.repo_url):
+            raise ValueError("Repository non configurato: indica l'URL nel piano o REPO_URL nel .env")
+        # anche per i piani salvati prima del controllo nel form (es. "gh repo clone utente/repo")
+        repo_url = normalize_repo_url(plan.repo_url or cfg.repo_url)
+        if repo_url != (plan.repo_url or cfg.repo_url):
+            log(f"URL del repository convertito: '{plan.repo_url or cfg.repo_url}' -> '{repo_url}'")
+
+        if first_run and plan.clean_base_dir and workspace.exists():
+            # solo il workspace del piano, mai il resto della cartella base
+            log(f"Cancello il workspace '{workspace}' come richiesto (Cancella sorgente)")
+            shutil.rmtree(workspace)
+
+        git = self.git_factory(repo_url, workspace, log)
+        if not first_run and git.has_repo() and git.local_branch_exists(work_branch):
+            log(f"Ripresa sul work branch '{work_branch}' senza pull né merge")
+            git.resume_work_branch(work_branch)
+            last_hash = next((t.last_commit_hash for t in reversed(tasks) if t.last_commit_hash), None)
+            if last_hash and git.head() != last_hash:
+                log(f"ATTENZIONE: HEAD ({git.head()}) diverso dall'ultimo commit registrato ({last_hash})")
+        else:
+            log(f"Preparazione del workspace: main branch '{main_branch}', work branch '{work_branch}'")
+            git.clone_or_pull(main_branch)
+            git.setup_work_branch(main_branch, work_branch)
+
+        runner = self.runner_factory(plan, workspace, log)
+        pending = [t for t in tasks if t.status in RUNNABLE_TASK_STATUSES]
+        for index, task in enumerate(pending):
+            db_session.refresh(task)  # lo stato può essere cambiato dal web (es. "Salta")
+            if task.status not in RUNNABLE_TASK_STATUSES:
+                log(f"Task {task.step_order} in stato {task.status}: non viene eseguito")
+                continue
+            if self._stop_requested(plan.id):
+                log("Piano fermato dall'utente")
+                return self._set_plan(plan, STOPPED, "Fermato dall'utente")
+            if task.status == WAITING_CREDITS and task.retry_at and task.retry_at > utcnow():
+                log(f"Task {task.step_order} in attesa di crediti fino alle {task.retry_at:%Y-%m-%d %H:%M} UTC")
+                return self._set_plan(plan, WAITING_CREDITS, "Rate limit o crediti esauriti")
+
+            task.status = RUNNING
+            db_session.commit()
+            status = runner.run_task(task)
+
+            if status == WAITING_CREDITS:
+                return self._set_plan(plan, WAITING_CREDITS, "Rate limit o crediti esauriti")
+            if status == STOPPED:
+                return self._set_plan(plan, STOPPED, "Fermato dall'utente")
+            if status == FAILED:
+                return self._set_plan(plan, FAILED, f"Task {task.step_order}: {task.error_message}")
+            if status == SKIPPED:
+                log(f"Task {task.step_order} saltato: nessun commit")
+                continue
+
+            if task.commit_after_task:
+                body = task.commit_msg or f"task {task.step_order}"
+                task.last_commit_hash = git.commit_step(commit_message(plan.commit_prefix, body, plan.commit_suffix))
+                db_session.commit()
+                log(f"Task {task.step_order} completato. Commit: {task.last_commit_hash or 'nessuna modifica'}")
+            else:
+                log(f"Task {task.step_order} completato (commit non richiesto)")
+
+            if index < len(pending) - 1:
+                if not self._wait_between_tasks(plan, log, cfg):
+                    return self._set_plan(plan, STOPPED, "Fermato dall'utente")
+
+        self._final_report(plan, git, workspace, log, main_branch, work_branch, cfg)
+        log("Esecuzione del piano terminata con successo")
+        return self._set_plan(plan, COMPLETED)
+
+    def _wait_between_tasks(self, plan: Plan, log: PlanLogger, cfg) -> bool:
+        """Pausa tra un task e il successivo; restituisce False se nel frattempo arriva lo stop."""
+        delay = plan.task_delay_seconds if plan.task_delay_seconds is not None else cfg.task_delay_seconds
+        if delay <= 0:
+            return True
+        log(f"Attendo {delay} secondi prima del task successivo")
+        for _ in range(int(delay)):
+            if self._stop_requested(plan.id):
+                log("Piano fermato dall'utente durante l'attesa")
+                return False
+            self.sleep(1)
+        return True
+
+    def _final_report(self, plan: Plan, git: GitManager, workspace: Path, log: PlanLogger, main_branch, work_branch, cfg):
+        diff = git.diff_name_status(f"origin/{main_branch}")
+        log(f"File modificati dal piano rispetto a origin/{main_branch}:\n{diff}" if diff else "Nessun file modificato dal piano")
+        repo_logs_dir = workspace / cfg.repo_agent_logs_dir / plan_folder_name(plan)
+        repo_logs_dir.mkdir(parents=True, exist_ok=True)
+        log_file = plan_log_path(plan)
+        if log_file.exists():
+            shutil.copy2(log_file, repo_logs_dir / log_file.name)
+        report_hash = git.commit_step(commit_message(plan.commit_prefix, "final report", plan.commit_suffix))
+        log(f"Report finale committato: {report_hash or 'nessuna modifica'}")
+        if plan.push_final:
+            log(f"Push del work branch '{work_branch}'")
+            git.push(work_branch)
+        else:
+            log("Push finale non richiesto")

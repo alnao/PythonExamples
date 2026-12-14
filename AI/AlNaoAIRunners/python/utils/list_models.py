@@ -12,7 +12,12 @@ except ImportError:
     print("Esegui: pip install google-genai")
     sys.exit(1)
 
-# Recuperiamo la chiave dall'ambiente o usiamo quella fornita
+# Recuperiamo la chiave dall'ambiente o dal .env del progetto
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 api_key = os.getenv("GEMINI_API_KEY", "xxxx")
 
 client = genai.Client(api_key=api_key)

@@ -1,51 +1,64 @@
-import os
+"""Composizione del prompt: identità dell'agente (agents/<nome>.md) + contesto + vincoli + task."""
+
+from pathlib import Path
+
+from python.config import settings
+
+DEFAULT_AGENT = "DefaultAgent"
+
 
 class AgentContextBuilder:
-    def __init__(self, logs_dir: str, logs_path : str, plan_folder:str , plan_title:str ):
-        self.logs_dir = logs_dir
-        self.logs_path = logs_path
-        self.plan_folder = plan_folder
-        self.plan_title = plan_title
-        # Ensure base logs dir exists
-        if not os.path.exists(self.logs_dir):
-            os.makedirs(self.logs_dir, exist_ok=True)
+    def __init__(self, agents_dir: Path | None = None):
+        self.agents_dir = Path(agents_dir) if agents_dir else settings().agents_dir
 
-    def build_prompt(self, plan_id: str, agent_identity: str, user_prompt: str, workspace_dir: str = None, work_logs_dir: str = None) -> str:
-        # Read context logs
-        #plan_logs_dir = os.path.join(self.logs_path, self.plan_folder)
-        plan_logs_dir = work_logs_dir
+    def available_agents(self) -> list[str]:
+        """Agenti disponibili: un file .md per agente nella cartella agents/ (DefaultAgent per primo)."""
+        names = sorted(p.stem for p in self.agents_dir.glob("*.md")) if self.agents_dir.is_dir() else []
+        if DEFAULT_AGENT in names:
+            names.remove(DEFAULT_AGENT)
+        return [DEFAULT_AGENT, *names]
 
-        #context_logs = ""
-        context_logs_list = []
-        if os.path.exists(plan_logs_dir):
-            for log_file in sorted(os.listdir(plan_logs_dir)):
-                if log_file.endswith(".md"):
-                    #rel_path = os.path.join(plan_logs_dir, log_file)
-                    context_logs_list.append(log_file)
-                    #with open(os.path.join(plan_logs_dir, log_file), "r") as f:
-                    #    context_logs += f"\n--- LOG {log_file} ---\n{f.read()}"
+    def load_agent(self, name: str) -> str:
+        path = self.agents_dir / f"{name}.md"
+        # solo file direttamente dentro agents/ (il nome arriva dal database)
+        if path.parent.resolve() != self.agents_dir.resolve() or not path.is_file():
+            return ""
+        return path.read_text(encoding="utf-8").strip()
 
-        constraint = "Constraint: Se finisci i tentativi di fix, scrivi 'STOP_FAILURE' e non fare il commit."
-        
-        ctx_list_str = ""
-        if context_logs_list:
-            ctx_list_str = "\n - ".join([os.path.abspath(os.path.join(plan_logs_dir, p)) for p in context_logs_list])
+    def build_prompt(self, agent_name: str, user_prompt: str, work_logs_dir: Path, workspace_dir: Path) -> str:
+        agent_name = agent_name or DEFAULT_AGENT
+        identity = self.load_agent(agent_name) or self.load_agent(DEFAULT_AGENT)
+        context_files = sorted(Path(work_logs_dir).glob("*.md")) if Path(work_logs_dir).is_dir() else []
+        if context_files:
+            context = "Context: leggi questi file per sapere cosa hanno fatto i task precedenti:\n" + "\n".join(
+                f" - {p.resolve()}" for p in context_files
+            )
+        else:
+            context = "Context: questo è il primo task del piano, non ci sono file dei task precedenti."
 
+        return f"""Header: {agent_name}
+{identity}
 
-        identity_prefix = ""
-        if agent_identity.lower() == "caveman":
-            identity_prefix = "\nPersona: Respond terse like smart caveman. All technical substance stay. Only fluff die. Drop articles, filler, pleasantries. Short synonyms. Pattern: [thing] [action] [reason]. [next step].\n"
+{context}
 
-        full_prompt = f"""Header: {agent_identity}
-{identity_prefix}
-Context: Leggi lo stato attuale per sapere cosa hanno fatto i predecessori dai files.
-{ctx_list_str}
-
-Important: Hai il permesso e gli strumenti per modificare direttamente i file nel workspace corrente se necessario.
-Important: Non eseguire mai comandi nel repository come commit, push, pull, merge o altri comandi di git. Non uscire mai dalla cartella di lavoro "workspace".
-
-{constraint}
+Cartella di lavoro: {Path(workspace_dir).resolve()}
+Important: hai il permesso e gli strumenti per modificare direttamente i file nella cartella di lavoro.
+Important: non eseguire mai comandi git che modificano il repository (commit, push, pull, merge,
+reset, checkout): i commit li fa il runner. Non uscire mai dalla cartella di lavoro.
+Constraint: se non riesci a completare il task, scrivi 'STOP_FAILURE' nella risposta.
 
 Task: {user_prompt}
 """
-        return full_prompt
+
+    @staticmethod
+    def fix_prompt(base_prompt: str, attempt: int, max_attempts: int, command: str, output: str) -> str:
+        """Prompt del tentativo di correzione dopo una validazione fallita."""
+        return f"""{base_prompt}
+
+Validazione fallita (tentativo di correzione {attempt} di {max_attempts}).
+Comando di validazione: {command}
+Ultime 100 righe dell'output:
+{output}
+
+Correggi il codice in modo che il comando di validazione termini senza errori.
+"""

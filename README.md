@@ -25,7 +25,7 @@ Attività in corso e le prossime evoluzioni sono descritte nel file [ROADMAP](./
 
 | Section | Name | Description |
 |-----|----|----|
-| AI | [`📁`](./AI/AlNaoAIRunners/) AlNaoAIRunners | Sistema di esecuzione di modelli Claude, GitHub copilot e Gemini <br /> - vedere [README](./AI/AlNaoAIRunners/README.md) specifico che descrive come è stato realizzato |
+| AI | [`📁`](./AI/AlNaoAIRunners/) AlNaoAIRunners | Esecuzione di piani di sviluppo con agenti AI a riga di comando (Claude Code, Gemini, Copilot, Kiro, Antigravity) o via API (Claude Agent SDK, Gemini API): clone, task in sequenza con validazione e correzione automatica, commit e push; web Flask, worker separato, ripresa dopo rate limit, test con provider finto <br /> - vedere [README](./AI/AlNaoAIRunners/README.md) specifico che descrive come è stato realizzato e come testarlo |
 | AI | [`📁`](./AI/BuildLargeLanguageModel/) LLM | Esempi basati sul libro [Build a Large Language Model by Sebastian Raschka](https://github.com/rasbt/LLMs-from-scratch) <br > - vedere [README](./AI/BuildLargeLanguageModel/README.md) specifico che descrive tutti gli esempi |
 | AI | [`📁`](./AI/Copilot/) copilot | Esempi usando la libreria SDK di GitHub Copilot <br/>- [Simple Prompt](./AI/Copilot/Esempio01_SimplePrompt/README.md) semplice chat che invia un prompt ad un modello e visualizza la risposta | 
 | AI | [`📁`](./AI/FaceRecognition/) FaceRecognition | Esempio di uso di riconoscimento facciale <br/>- Semplice [applicazione](./AI/FaceRecognition/README.md) per il riconoscimento facciale da un gruppo di immagini | 
@@ -453,6 +453,8 @@ Attività in corso e le prossime evoluzioni sono descritte nel file [ROADMAP](./
 | 2026-11-10 | AWS CDK: esempi da 21 a 31 ispirati agli esempi CloudFormation |
 | 2026-11-17 | AWS CDK: esempi 01-10, 13, 15, 16, 18 e 20 riscritti nello stile dei progetti recenti, cdk12 completato (porting dell'Esempio12 CloudFormation), README e test del cdk14; sezione Changelog in tutti i README |
 | 2026-11-17 | AWS CDK: nomi uniformi in tutti gli esempi, stack `aws-py-cdkXX` e risorse `aws-py-cdkXX-<servizio>` uguali al tag `Name` (bucket con l'account, ruoli IAM con la region) |
+| 2026-12-14 | AI/AlNaoAIRunners: revisione completa, worker separato, sicurezza, test |
+| 2026-12-14 | AI/AlNaoAIRunners: provider via API Claude Agent SDK e Gemini |
 
 
 # &lt; AlNao /&gt;

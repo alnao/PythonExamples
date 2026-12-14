@@ -1,37 +1,13 @@
+"""Gemini CLI: gemini --model <modello> --yolo -p "<prompt>" (--yolo: modifica i file senza conferme)."""
+
 from python.providers.abstract_cli_provider import AbstractCLIProvider
-import subprocess
+
 
 class GeminiCLIProvider(AbstractCLIProvider):
-    def __init__(self, model_name: str = None):
-        self.model_name = model_name
+    name = "gemini"
 
-    def execute(self, prompt: str, log_cb, cwd: str = None) -> dict:
-        cmd = ['gemini']
-        if self.model_name and self.model_name.lower() not in ['gemini', '']:
-            cmd.extend(['--model', self.model_name])
-        cmd.extend([ '--yolo', '-p', prompt]) #'-w',
-        
-        log_cb(f"EXEC CMD: {' '.join(cmd)}")
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=cwd)
-            if result.stdout: log_cb(f"STDOUT: {result.stdout.strip()[:300]}...")
-            if result.stderr: log_cb(f"STDERR: {result.stderr.strip()[:300]}...")
-            return {"stdout": result.stdout, "stderr": result.stderr, "code": result.returncode}
-        except Exception as e:
-            log_cb(f"EXEC ERROR: {str(e)}")
-            return {"stdout": f"Error executing Gemini: {str(e)}", "stderr": str(e), "code": 1}
-
-    def check_rate_limit(self, response: str) -> bool:
-        resp = str(response).lower()
-        keywords = [
-            "rate limit", 
-            "rate_limit", 
-            "quota exceeded", 
-            "quota_exceeded", 
-            "exhausted", 
-            "429", 
-            "out of credits", 
-            "insufficient credits", 
-            "limit exceeded"
-        ]
-        return any(k in resp for k in keywords)
+    def build_command(self, prompt: str, resume_session_id: str | None = None) -> list[str]:
+        cmd = ["gemini"]
+        if self.model_name and self.model_name.lower() not in ("gemini", ""):
+            cmd += ["--model", self.model_name]
+        return cmd + ["--yolo", "-p", prompt]

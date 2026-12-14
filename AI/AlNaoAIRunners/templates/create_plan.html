@@ -1,155 +1,162 @@
 {% extends 'base.html' %}
 
+{% macro task_row(i, t) %}
+<div class="task-row card mb-2 p-2" data-task-row>
+    <div class="row g-2">
+        <div class="col-md-1">
+            <span class="badge bg-primary mb-1" data-step>{{ i }}</span>
+            <div class="btn-group-vertical btn-group-sm d-flex">
+                <button type="button" class="btn btn-outline-secondary" data-move="-1" title="Sposta su"><i class="fa-solid fa-arrow-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary" data-move="1" title="Sposta giù"><i class="fa-solid fa-arrow-down"></i></button>
+                <button type="button" class="btn btn-outline-danger" data-remove title="Rimuovi"><i class="fa-solid fa-trash"></i></button>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <label class="small text-muted">Agente</label>
+            <select name="agent_{{ i }}" class="form-select form-select-sm mb-1">
+                {% for agent in agents %}
+                <option value="{{ agent }}" {{ 'selected' if t and t.agent == agent }}>{{ agent }}</option>
+                {% endfor %}
+                {% if t and t.agent not in agents %}
+                <option value="{{ t.agent }}" selected>{{ t.agent }} (file .md mancante)</option>
+                {% endif %}
+            </select>
+            <label class="small text-muted">Modello</label>
+            <select name="model_{{ i }}" class="form-select form-select-sm">
+                {% set ns = namespace(found=false) %}
+                {% for group, models in available_models.items() %}
+                <optgroup label="{{ group }}">
+                    {% for value, label in models.items() %}
+                    <option value="{{ value }}" {% if t and t.model == value %}selected{% set ns.found = true %}{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+                {% if t and not ns.found %}
+                <option value="{{ t.model }}" selected>{{ t.model }} (non in elenco)</option>
+                {% endif %}
+            </select>
+        </div>
+        <div class="col-md-5">
+            <label class="small text-muted">Prompt</label>
+            <textarea name="prompt_{{ i }}" class="form-control form-control-sm" rows="4" placeholder="Cosa deve fare l'agente...">{{ t.prompt if t else '' }}</textarea>
+        </div>
+        <div class="col-md-3">
+            <label class="small text-muted">Messaggio di commit</label>
+            <input type="text" name="commit_msg_{{ i }}" class="form-control form-control-sm mb-1" placeholder="Descrizione del commit" value="{{ t.commit_msg if t else '' }}">
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="commit_after_task_{{ i }}" id="commit_yes_{{ i }}" value="yes" {{ 'checked' if not t or t.commit_after_task }}>
+                <label class="form-check-label small" for="commit_yes_{{ i }}">Commit</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="commit_after_task_{{ i }}" id="commit_no_{{ i }}" value="no" {{ 'checked' if t and not t.commit_after_task }}>
+                <label class="form-check-label small" for="commit_no_{{ i }}">Nessun commit</label>
+            </div>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="card shadow-sm">
     <div class="card-body">
-        <h4 class="card-title"><i class="fa-solid fa-plus"></i> Create New Plan</h4>
-        <form action="{{ url_for('create_plan') }}" method="POST">
-            <div class="row mb-3">
-                <div class="col-md-3">
-                    <label>Plan Title</label>
-                    <input type="text" name="title" class="form-control" placeholder="My Plan Title"
-                        value="{{ cloned_plan.title if cloned_plan else '' }}">
+        <h4 class="card-title">
+            {% if edit_plan %}<i class="fa-solid fa-pen"></i> Modifica piano {{ edit_plan.id }}
+            {% else %}<i class="fa-solid fa-plus"></i> Nuovo piano{% endif %}
+        </h4>
+        {% if errors %}
+        <div class="alert alert-danger"><ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+        {% endif %}
+        <form method="POST" id="plan-form"
+              action="{{ url_for('edit_plan', plan_id=edit_plan.id) if edit_plan else url_for('create_plan') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="tz_offset" id="tz_offset" value="0">
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label">Titolo</label>
+                    <input type="text" name="title" class="form-control" placeholder="Titolo del piano" value="{{ plan_data.title or '' }}">
                 </div>
                 <div class="col-md-3">
-                    <label>Schedule Time (UTC)</label>
-                    <input type="datetime-local" name="schedule_time" class="form-control"
-                        value="{{ cloned_plan.schedule_time.strftime('%Y-%m-%dT%H:%M') if cloned_plan else now }}">
+                    <label class="form-label">Avvio (ora locale)</label>
+                    <input type="datetime-local" name="schedule_time" id="schedule_time" class="form-control" data-utc="{{ plan_data.schedule_utc }}">
                 </div>
-                <div class="col-md-2">
-                    <label>Main Branch</label>
-                    <input type="text" name="branch" class="form-control" required placeholder="main"
-                        value="{{ cloned_plan.branch if cloned_plan else default_branch }}">
+                <div class="col-md-5">
+                    <label class="form-label">Repository</label>
+                    <input type="text" name="repo_url" class="form-control" placeholder="git@github.com:utente/repo.git" value="{{ plan_data.repo_url or '' }}">
                 </div>
-                <div class="col-md-2">
-                    <label>Work Branch</label>
-                    <input type="text" name="work_branch" class="form-control" placeholder="alnao-ai-agent"
-                        value="{{ cloned_plan.work_branch if cloned_plan else default_work_branch }}">
+                <div class="col-md-3">
+                    <label class="form-label">Main branch</label>
+                    <input type="text" name="branch" class="form-control" required value="{{ plan_data.branch or '' }}">
                 </div>
-                <div class="col-md-2">
-                    <label>Base Directory</label>
-                    <input type="text" name="base_dir" class="form-control" placeholder="/mnt/Dati4/todel/"
-                        value="{{ cloned_plan.base_dir if cloned_plan else default_base_dir }}">
-                    <div class="form-check mt-1">
-                        <input class="form-check-input" type="checkbox" name="clean_base_dir" id="clean_base_dir" value="yes"
-                            {{ 'checked' if cloned_plan and cloned_plan.clean_base_dir else '' }}>
-                        <label class="form-check-label small" for="clean_base_dir">Cancella sorgente</label>
+                <div class="col-md-3">
+                    <label class="form-label">Work branch</label>
+                    <input type="text" name="work_branch" class="form-control" value="{{ plan_data.work_branch or '' }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Cartella base</label>
+                    <input type="text" name="base_dir" class="form-control" value="{{ plan_data.base_dir or '' }}">
+                    <div class="form-text">Deve stare dentro <code>{{ allowed_root }}</code> (ALLOWED_WORKSPACE_ROOT).</div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="clean_base_dir" id="clean_base_dir" value="yes" {{ 'checked' if plan_data.clean_base_dir }}>
+                        <label class="form-check-label small" for="clean_base_dir">Cancella il workspace prima della prima esecuzione (mai alla ripresa)</label>
                     </div>
                 </div>
-            </div>
-            <div class="row mb-3">
                 <div class="col-md-3">
-                    <label>Repository URL</label>
-                    <input type="text" name="repo_url" class="form-control" placeholder="git@github.com:user/repo.git"
-                        value="{{ cloned_plan.repo_url if cloned_plan else default_repo_url }}">
+                    <label class="form-label">Prefisso commit</label>
+                    <input type="text" name="commit_prefix" class="form-control" value="{{ plan_data.commit_prefix or '' }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Suffisso commit</label>
+                    <input type="text" name="commit_suffix" class="form-control" value="{{ plan_data.commit_suffix or '' }}">
                 </div>
                 <div class="col-md-2">
-                    <label>Push Finale</label>
+                    <label class="form-label">Attesa tra task (s)</label>
+                    <input type="number" min="0" name="task_delay_seconds" class="form-control" value="{{ plan_data.task_delay_seconds }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Push finale</label>
                     <div>
                         <div class="form-check form-check-inline mt-2">
-                            <input class="form-check-input" type="radio" name="push_final" id="push_yes" value="yes"
-                                {{ 'checked' if cloned_plan and cloned_plan.push_final else '' }}>
+                            <input class="form-check-input" type="radio" name="push_final" id="push_yes" value="yes" {{ 'checked' if plan_data.push_final }}>
                             <label class="form-check-label small" for="push_yes">Sì</label>
                         </div>
                         <div class="form-check form-check-inline mt-2">
-                            <input class="form-check-input" type="radio" name="push_final" id="push_no" value="no"
-                                {{ 'checked' if not cloned_plan or not cloned_plan.push_final else '' }}>
+                            <input class="form-check-input" type="radio" name="push_final" id="push_no" value="no" {{ 'checked' if not plan_data.push_final }}>
                             <label class="form-check-label small" for="push_no">No</label>
                         </div>
                     </div>
                 </div>
-                <div class="col-md-2">
-                    <label>Global Commit Prefix</label>
-                    <input type="text" name="commit_prefix" class="form-control" placeholder="feat: my feature"
-                        value="{{ cloned_plan.commit_prefix if cloned_plan else '' }}">
-                </div>
-                <div class="col-md-3">
-                    <label>Global Commit Suffix</label>
-                    <input type="text" name="commit_suffix" class="form-control" placeholder=" - alnao-ai-runner"
-                        value="{{ cloned_plan.commit_suffix if cloned_plan else ' - alnao-ai-runner' }}">
+                <div class="col-md-6">
+                    <label class="form-label">Comando di validazione (opzionale)</label>
+                    <input type="text" name="validation_command" class="form-control" placeholder="es. pytest -q   oppure   mvn -q test" value="{{ plan_data.validation_command or '' }}">
+                    <div class="form-text">Eseguito nel workspace dopo ogni task: se fallisce, l'agente riceve l'output e corregge.</div>
                 </div>
                 <div class="col-md-2">
-                    <label>Task Delay (s)</label>
-                    <input type="number" name="task_delay_seconds" class="form-control" placeholder="30"
-                        value="{{ cloned_plan.task_delay_seconds if cloned_plan else default_task_delay }}">
+                    <label class="form-label">Tentativi di correzione</label>
+                    <input type="number" min="0" name="max_fix_attempts" class="form-control" value="{{ plan_data.max_fix_attempts }}">
                 </div>
-
-            </div>
-
-            <div class="row mb-3">
-                <div class="col-md-12">
-                    <label>Messaggio Comune (Appeso alla fine di tutti i prompt)</label>
-                    <textarea name="common_message" class="form-control" rows="2" placeholder="Testo comune da aggiungere a tutti i prompt..."
-                        >{{ cloned_plan.common_message if cloned_plan and cloned_plan.common_message else '' }}</textarea>
+                <div class="col-12">
+                    <label class="form-label">Messaggio comune (aggiunto in fondo a tutti i prompt)</label>
+                    <textarea name="common_message" class="form-control" rows="2">{{ plan_data.common_message or '' }}</textarea>
                 </div>
             </div>
 
-            <h5 class="mt-4 border-bottom pb-2">Tasks (Max 15)</h5>
-            <div class="container-fluid">
-                <div class="row fw-bold text-muted small mb-2">
-                    <div class="col-md-1">#</div>
-                    <div class="col-md-2">Agent & Model</div>
-                    <div class="col-md-5">Prompt</div>
-                    <div class="col-md-4">Commit Message & Options</div>
-                </div>
-
-                {% for i in range(1, 16) %}
-                {% set ctask = cloned_tasks[i-1] if cloned_tasks|length >= i else None %}
-                <div class="row mb-3 border-bottom pb-3">
-                    <div class="col-md-1">
-                        <label class="col-form-label">{{ i }}</label>
-                    </div>
-                    <div class="col-md-2">
-                        <select name="agent_{{ i }}" class="form-select form-select-sm mb-1">
-                            <option value="DefaultAgent">Default</option>
-                            <option value="Analyst" {{ 'selected' if ctask and ctask.agent=='Analyst' }}>Analyst
-                            </option>
-                            <option value="Coder" {{ 'selected' if ctask and ctask.agent=='Coder' }}>Coder</option>
-                            <option value="Reviewer" {{ 'selected' if ctask and ctask.agent=='Reviewer' }}>Reviewer
-                            </option>
-                            <option value="Caveman" {{ 'selected' if ctask and ctask.agent=='Caveman' }}>Caveman
-                            </option>
-                        </select>
-                        <select name="model_{{ i }}" class="form-select form-select-sm">
-                            {% for group, models in available_models.items() %}
-                            <optgroup label="{{ group }}">
-                                {% for val, label in models.items() %}
-                                <option value="{{ val }}" {{ 'selected' if ctask and ctask.model==val }}>{{ label }}
-                                </option>
-                                {% endfor %}
-                            </optgroup>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-5">
-                        <textarea name="prompt_{{ i }}" class="form-control form-control-sm" rows="2"
-                            placeholder="Task prompt...">{{ ctask.prompt if ctask else '' }}</textarea>
-                    </div>
-                    <div class="col-md-4">
-                        <input type="text" name="commit_msg_{{ i }}" class="form-control form-control-sm mb-1"
-                            placeholder="Step commit description..." value="{{ ctask.commit_msg if ctask else '' }}">
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="commit_after_task_{{ i }}"
-                                id="commit_yes_{{ i }}" value="yes" {{ 'checked' if not ctask or ctask.commit_after_task
-                                else '' }}>
-                            <label class="form-check-label small" for="commit_yes_{{ i }}">Esegui Commit (Sì)</label>
-                        </div>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="commit_after_task_{{ i }}"
-                                id="commit_no_{{ i }}" value="no" {{ 'checked' if ctask and not ctask.commit_after_task
-                                else '' }}>
-                            <label class="form-check-label small" for="commit_no_{{ i }}">No Commit</label>
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
+            <h5 class="mt-4 border-bottom pb-2">Task <small class="text-muted">(massimo {{ max_tasks }}; i task senza prompt vengono ignorati)</small></h5>
+            <div id="tasks">
+                {% for t in tasks_data %}{{ task_row(loop.index, t) }}{% endfor %}
             </div>
+            <template id="task-template">{{ task_row('__I__', None) }}</template>
+            <button type="button" class="btn btn-outline-info btn-sm" id="add-task" data-max="{{ max_tasks }}"><i class="fa-solid fa-plus"></i> Aggiungi task</button>
 
             <div class="mt-4">
-                <button type="submit" class="btn btn-success"><i class="fa-solid fa-save"></i> Save Plan</button>
-                <a href="{{ url_for('index') }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-success"><i class="fa-solid fa-save"></i> Salva</button>
+                <a href="{{ url_for('plan_detail', plan_id=edit_plan.id) if edit_plan else url_for('index') }}" class="btn btn-secondary">Annulla</a>
             </div>
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>initPlanForm();</script>
 {% endblock %}

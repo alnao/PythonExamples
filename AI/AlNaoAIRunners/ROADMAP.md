@@ -2,6 +2,20 @@
 
 Questo documento definisce il piano di lavoro incrementale per la costruzione dell'architetturaAlNaoAIRunners. La progettazione è modulare per permettere test mirati, facilitare la ripresa dopo crash e consentire in futuro l'integrazione di molteplici strumenti a riga di comando (CLI).
 
+## Stato a dicembre 2026
+
+| Fase | Stato |
+|---|---|
+| 1. Database e core | completata; schema gestito con migrazioni Alembic (`migrations/`) |
+| 2. Astrazione CLI e prompt | completata; provider su una classe base comune, agenti come file `agents/*.md` |
+| 3. Singolo step | completata: esito della CLI, timeout, validazione con `max_fix_attempts`, `STOP_FAILURE`, rate limit |
+| 4. Orchestrazione multi-step | completata: ripresa dal primo task non completato, controllo di `last_commit_hash`, push finale opzionale |
+| 5. Worker e schedulazione | completata: worker separato con lock, ripresa dei piani interrotti, nuovo tentativo `retry_at` senza bloccare il worker |
+| 6. Dashboard | completata: modifica, elimina, esegui ora, ferma, salta, riprova, tempi e costi per step, aggiornamento automatico |
+| 7. Sicurezza e deploy | in parte: `ALLOWED_WORKSPACE_ROOT`, `CLI_WRAPPER` (sudo/docker), CSRF, autenticazione Basic, `SHUTDOWN_COMMAND`; resta da preparare un'immagine Docker con le CLI |
+| 8. Inserimento e logging | completata |
+| 9. Integrazione con le API (Claude, Gemini) | in corso: fatti `claude-sdk` (Claude Agent SDK) e `gemini-api` (Gemini API con strumenti confinati); da valutare Messages API e Managed Agents |
+
 ## Fase 1: Fondamenta e Struttura Dati (Database & Core)
 L'obiettivo di questa fase è preparare le basi dell'applicazione, il database SQLite locale e l'astrazione per manipolare il repository.
 
@@ -92,3 +106,10 @@ Gestione dei form per l'utente finale e tracciabilità dettagliata dell'orchestr
    - Aggiunta interfaccia web per inserire branch e fino a 15 task (selezionando agente, modello e prompt). I task lasciati vuoti vengono ignorati.
 2. **Worker Logging (Completato)**
    - Il `PlanOrchestrator` salva le sue azioni (clone, inizio/fine task, push, crash) in `.AlNaoAgent/logs/<id_plan>/worker.log` garantendo una cronologia persistente per debug.
+
+## Fase 9: integrazione con le API di Claude e di Gemini (punti 1 e 2 Gemini fatti)
+Oggi il runner delega il lavoro agentico (lettura e modifica dei file, comandi) alle CLI. Una chiamata API "semplice" restituisce solo testo: per modificare il workspace serve un ciclo agentico con strumenti. Tre strade, tutte come nuovi provider con la stessa interfaccia (`execute` -> `CLIResult`):
+1. **Claude Agent SDK** (`claude-agent-sdk`, Claude Code come libreria Python): stessi strumenti della CLI, permessi controllati da codice (callback che può vietare percorsi fuori dal workspace o `git push`), esito e costo strutturati. È la strada più breve; si paga a token con chiave API.
+2. **Messages API + strumenti propri** (Tool Runner dell'SDK `anthropic`) e **Gemini API** (`google-genai` con function calling): un modulo comune di strumenti confinati nel workspace (leggi, scrivi, modifica, elenca, cerca, esegui comando con `CLI_WRAPPER`), usato da entrambi i provider. Più codice, controllo completo, rate limit dalle eccezioni tipizzate (429 con retry-after) invece che dal testo.
+3. **Claude Managed Agents** (beta): Anthropic gestisce ciclo e container; con un ambiente `self_hosted` gli strumenti girano sulla macchina del runner. Coprirebbe anche schedulazione e budget, cioè buona parte di questo progetto: da valutare come alternativa, non come provider.
+

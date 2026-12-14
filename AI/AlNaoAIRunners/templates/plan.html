@@ -1,60 +1,118 @@
 {% extends 'base.html' %}
 
+{% macro action_button(url, action, label, icon, style, confirm='') %}
+<form action="{{ url }}" method="POST" class="d-inline" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="{{ action }}">
+    <button type="submit" class="btn btn-sm {{ style }}"><i class="fa-solid {{ icon }}"></i> {{ label }}</button>
+</form>
+{% endmacro %}
+
 {% block content %}
-<div class="mb-3">
-    <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
-</div>
-<div class="card shadow-sm mb-4">
+{% set plan_url = url_for('plan_action', plan_id=plan.id) %}
+<div class="card shadow-sm mb-4" id="plan" data-plan-id="{{ plan.id }}" data-api="{{ url_for('plan_api', plan_id=plan.id) }}">
     <div class="card-body">
-        <h4 class="card-title"><i class="fa-solid fa-layer-group"></i> Plan: {{ plan.title or plan.id }}</h4>
-        <p class="text-muted small mb-0">ID: {{ plan.id }}</p>
-        <p>Repo: <code>{{ plan.repo_url or 'default' }}</code> | Main: <code>{{ plan.branch }}</code> | Work: <code>{{ plan.work_branch or 'alnao-ai-agent' }}</code> | Prefix: <code>{{ plan.commit_prefix or '' }}</code> | Suffix: <code>{{ plan.commit_suffix or '' }}</code> | Push: <strong>{{ 'Sì' if plan.push_final else 'No' }}</strong> | Status: <strong>{{ plan.status }}</strong></p>
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+            <div>
+                <h4 class="card-title mb-1"><i class="fa-solid fa-layer-group"></i> {{ plan.title or plan.id }}
+                    <span class="badge {{ status_badges.get(plan.status, 'bg-secondary') }}" data-plan-status>{{ plan.status }}</span>
+                    {% if plan.stop_requested and plan.status == 'RUNNING' %}<span class="badge bg-warning text-dark">stop richiesto</span>{% endif %}
+                </h4>
+                <p class="text-muted small mb-2">ID {{ plan.id }} · avvio <time data-utc="{{ plan.schedule_time|iso }}"></time>
+                    {% if plan.started_at %} · partito <time data-utc="{{ plan.started_at|iso }}"></time>{% endif %}
+                    {% if plan.finished_at %} · finito <time data-utc="{{ plan.finished_at|iso }}"></time>{% endif %}
+                    {% if total_cost %} · costo {{ total_cost }} USD{% endif %}</p>
+            </div>
+            <div class="d-flex gap-1 align-items-start flex-wrap">
+                {% if plan.status in ('PENDING', 'STOPPED', 'FAILED', 'WAITING_CREDITS') %}
+                {{ action_button(plan_url, 'run_now', 'Riprendi' if plan.started_at else 'Esegui ora', 'fa-play', 'btn-success') }}
+                {% endif %}
+                {% if plan.status in ('RUNNING', 'PENDING', 'WAITING_CREDITS') %}
+                {{ action_button(plan_url, 'stop', 'Ferma', 'fa-stop', 'btn-warning') }}
+                {% endif %}
+                {% if editable %}
+                <a class="btn btn-sm btn-primary" href="{{ url_for('edit_plan', plan_id=plan.id) }}"><i class="fa-solid fa-pen"></i> Modifica</a>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('create_plan', clone_from=plan.id) }}"><i class="fa-solid fa-copy"></i> Modifica come nuovo</a>
+                {% if plan.status != 'RUNNING' %}
+                {{ action_button(plan_url, 'delete', 'Elimina', 'fa-trash', 'btn-outline-danger', 'Eliminare il piano e i suoi task?') }}
+                {% endif %}
+            </div>
+        </div>
+        {% if plan.error_message %}<div class="alert alert-danger py-2 mt-2 mb-2">{{ plan.error_message }}</div>{% endif %}
+        <p class="small mb-1">Repo <code>{{ plan.repo_url or 'REPO_URL del .env' }}</code> · main <code>{{ plan.branch }}</code>
+            · work <code>{{ plan.work_branch or 'WORK_BRANCH del .env' }}</code> · cartella <code>{{ plan.base_dir or 'default' }}</code>
+            · push <strong>{{ 'sì' if plan.push_final else 'no' }}</strong> · attesa tra task {{ plan.task_delay_seconds }}s</p>
+        <p class="small mb-1">Commit: <code>{{ plan.commit_prefix or '' }}: &lt;messaggio&gt;{{ plan.commit_suffix or '' }}</code>
+            · validazione <code>{{ plan.validation_command or '-' }}</code>
+            {% if plan.validation_command %}(max {{ plan.max_fix_attempts }} correzioni){% endif %}</p>
         {% if plan.common_message %}
         <div class="mt-2 p-2 bg-dark rounded border border-secondary">
-            <small class="text-muted d-block">Messaggio Comune:</small>
-            <pre class="mb-0 text-light" style="font-size: 0.85rem; white-space: pre-wrap;">{{ plan.common_message }}</pre>
+            <small class="text-muted d-block">Messaggio comune:</small>
+            <pre class="mb-0 small" style="white-space: pre-wrap;">{{ plan.common_message }}</pre>
         </div>
         {% endif %}
     </div>
 </div>
 
-<div class="mb-4">
-    <h5><i class="fa-solid fa-list-check"></i> Tasks & Prompts</h5>
-    <div class="list-group">
-        {% for task in tasks %}
-        <div class="list-group-item bg-dark border-secondary text-light">
-            <div class="d-flex w-100 justify-content-between">
-                <h6 class="mb-1">Step {{ task.step_order }}: {{ task.agent }} ({{ task.model }})</h6>
-                <div>
-                    <span class="badge {% if task.status == 'COMPLETED' %}bg-success{% elif task.status == 'FAILED' %}bg-danger{% elif task.status == 'RUNNING' %}bg-info{% elif task.status == 'WAITING_CREDITS' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-                        {{ task.status }}
-                    </span>
-                    {% if not task.commit_after_task %}
-                    <span class="badge bg-dark border border-secondary text-muted">No Commit</span>
-                    {% endif %}
-                    {% if task.status == 'WAITING_CREDITS' %}
-                    <form action="{{ url_for('task_action', task_id=task.id) }}" method="POST" class="d-inline ms-2">
-                        <input type="hidden" name="action" value="continue">
-                        <button type="submit" class="btn btn-warning btn-sm py-0 px-2"><i class="fa-solid fa-play"></i> Continue</button>
-                    </form>
-                    {% endif %}
-                </div>
+<h5><i class="fa-solid fa-list-check"></i> Task</h5>
+<div class="list-group mb-4">
+    {% for task in tasks %}
+    {% set task_url = url_for('task_action', task_id=task.id) %}
+    <div class="list-group-item bg-dark border-secondary text-light">
+        <div class="d-flex w-100 justify-content-between flex-wrap gap-2">
+            <h6 class="mb-1">Step {{ task.step_order }}: {{ task.agent }} <small class="text-muted">({{ task.model }})</small></h6>
+            <div class="d-flex gap-1 align-items-center flex-wrap">
+                <span class="badge {{ status_badges.get(task.status, 'bg-secondary') }}" data-task-status="{{ task.id }}">{{ task.status }}</span>
+                {% if not task.commit_after_task %}<span class="badge bg-dark border border-secondary text-muted">no commit</span>{% endif %}
+                {% if task.status == 'WAITING_CREDITS' %}
+                {{ action_button(task_url, 'continue', 'Continua', 'fa-play', 'btn-warning py-0') }}
+                {% endif %}
+                {% if task.status in ('RUNNING', 'PENDING', 'WAITING_CREDITS', 'FAILED') and not task.cancel_requested %}
+                {{ action_button(task_url, 'skip', 'Salta', 'fa-forward', 'btn-outline-warning py-0', 'Saltare questo task? Le modifiche parziali restano nel workspace.') }}
+                {% endif %}
+                {% if task.status in ('FAILED', 'SKIPPED') %}
+                {{ action_button(task_url, 'retry', 'Riprova', 'fa-rotate-right', 'btn-outline-info py-0') }}
+                {% endif %}
             </div>
-            <p class="mb-1 text-muted small mt-2"><strong>Prompt:</strong> {{ task.prompt }}</p>
-            {% if task.last_commit_hash %}
-            <small class="text-info"><i class="fa-solid fa-code-commit"></i> {{ task.last_commit_hash }}</small>
-            {% endif %}
         </div>
-        {% endfor %}
+        <p class="mb-1 small text-muted">
+            {% if task.started_at %}inizio <time data-utc="{{ task.started_at|iso }}"></time> · durata {{ task|duration }} · {% endif %}
+            tentativi {{ task.attempts or 0 }}
+            {% if task.cost_usd %} · costo {{ task.cost_usd }} USD{% endif %}
+            {% if task.retry_at %} · nuovo tentativo automatico <time data-utc="{{ task.retry_at|iso }}"></time>{% endif %}
+            {% if task.waiting_retries %} · rate limit {{ task.waiting_retries }} volte{% endif %}
+            {% if task.last_commit_hash %} · <i class="fa-solid fa-code-commit"></i> <code>{{ task.last_commit_hash[:10] }}</code>{% endif %}
+        </p>
+        {% if task.error_message %}<p class="mb-1 small text-danger">{{ task.error_message }}</p>{% endif %}
+        <details>
+            <summary class="small">Prompt{% if task_logs.get(task.id) %} ed esecuzioni ({{ task_logs[task.id]|length }}){% endif %}</summary>
+            <pre class="small mt-2" style="white-space: pre-wrap;">{{ task.prompt }}</pre>
+            {% for entry in task_logs.get(task.id, []) %}
+            <div class="small border-top border-secondary pt-1 mt-1">
+                <strong>{{ 'CLI' if entry.kind == 'cli' else 'Validazione' if entry.kind == 'validation' else entry.kind }}</strong>
+                <code>{{ entry.command }}</code> · exit {{ entry.exit_code }}
+                {% if entry.duration_seconds is not none %} · {{ '%.1f'|format(entry.duration_seconds) }}s{% endif %}
+                · <time data-utc="{{ entry.created_at|iso }}"></time>
+                <pre class="log bg-black p-2 mb-0">{{ entry.log_content }}</pre>
+            </div>
+            {% endfor %}
+        </details>
     </div>
+    {% endfor %}
 </div>
 
 <div class="card bg-dark border-secondary">
-    <div class="card-header bg-secondary text-white">
-        <i class="fa-solid fa-terminal"></i> Execution Logs (worker.log)
+    <div class="card-header d-flex justify-content-between">
+        <span><i class="fa-solid fa-terminal"></i> Log del piano</span>
+        <small class="text-muted" id="refresh-info"></small>
     </div>
     <div class="card-body p-0">
-        <pre class="bg-black text-success p-3 mb-0" style="max-height: 500px; overflow-y: auto; font-size: 0.85rem;">{{ worker_log }}</pre>
+        <pre class="log bg-black text-success p-3 mb-0" id="plan-log">{{ worker_log or 'Nessun log: il piano non è ancora partito.' }}</pre>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>initPlanPage();</script>
 {% endblock %}
