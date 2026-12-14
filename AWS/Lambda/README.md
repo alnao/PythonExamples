@@ -48,6 +48,20 @@ $ sls
 - **py-example10-bedrock-ai**: Lambda che usa l'intelligenza artificiale di Amazon Bedrock (API Converse) per riassumere, tradurre e analizzare il sentiment di un testo.
 
 
+## Deploy e rimozione di tutti gli esempi
+Gli script `deploy_all.sh` e `destroy_all.sh` eseguono `sls deploy` / `sls remove` in sequenza sugli esempi, tutti o solo alcuni (funzioni condivise in `common.sh`). Agiscono sull'account AWS configurato e creano/eliminano risorse reali: chiedono conferma prima di partire (salvo `-y`).
+```bash
+./deploy_all.sh --list              # elenco numerato degli esempi
+./deploy_all.sh                     # menu interattivo
+./deploy_all.sh all                 # tutti
+./deploy_all.sh 1 6 7               # per numero
+./deploy_all.sh py-example9 py-example10   # per nome o prefisso univoco
+./destroy_all.sh all                # rimozione, in ordine inverso al deploy
+```
+Opzioni: `-y` senza conferma, `-s` si ferma al primo errore (di default continua e stampa il riepilogo). Se i file non sono eseguibili: `chmod +x *.sh`.
+Note: `py-example6-sqs-post` crea la coda usata da `py-example6-sqs-get`, quindi viene distribuito prima e rimosso dopo; `py-example8-schedule` si attiva da solo ogni 5 minuti e `py-example10-bedrock-ai` paga ogni chiamata, quindi conviene rimuoverli a fine prova; i bucket S3 di `py-example5-file-manager` vanno svuotati prima della rimozione.
+
+
 ## Comandi Comuni per Tutti gli Esempi
 
 - Deploy completo (prima volta)
@@ -87,6 +101,7 @@ $ sls
 | 2026-11-17 | Aggiunta la sezione Changelog |
 | 2026-12-14 | Rimosso esempio py-example7-google1 (Google Cloud Functions) |
 | 2026-12-14 | Creati esempi 7-10: API Gateway, schedule, DynamoDB CRUD, Bedrock |
+| 2026-12-14 | Aggiunti deploy_all.sh e destroy_all.sh con selettore esempi |
 
 
 # &lt; AlNao /&gt;
