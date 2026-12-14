@@ -1,0 +1,57 @@
+service: py-example5-file-manager
+frameworkVersion: '3'
+
+custom:
+  sourceBucket: alberto-sorgente
+  destinationBucket: alberto-destination
+
+provider:
+  name: aws
+  runtime: python3.12
+  profile: default
+  region: eu-central-1
+  stage: dev
+  # tag standard sulle risorse dello stack CloudFormation (convenzione in CLAUDE.md)
+  stackTags:
+    Name: aws-py-Lambda_v3.py-example5-file-manager
+    Environment: dev
+    Project: Development.aws.py-Lambda_v3.py-example5-file-manager
+    Owner: AlNao
+    CostCenter: dev
+    ManagedBy: Sh
+  timeout: 10
+  memorySize: 128
+  environment:
+    SUFFISSO: NEW
+    DESTINATION: ${self:custom.destinationBucket}
+  # permessi minimi: lettura dal sorgente, scrittura sulla destinazione
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+          Resource: "arn:aws:s3:::${self:custom.sourceBucket}/*"
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+          Resource: "arn:aws:s3:::${self:custom.destinationBucket}/*"
+
+functions:
+  s3_copy_generator:
+    handler: handler.s3_copy_generator
+    events:
+      # il bucket sorgente viene creato dal Serverless Framework
+      - s3:
+          bucket: ${self:custom.sourceBucket}
+          event: s3:ObjectCreated:*
+          rules:
+            - suffix: .txt
+
+resources:
+  Resources:
+    # il bucket di destinazione non genera eventi, quindi non c'e' rischio di cicli
+    DestinationBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.destinationBucket}
