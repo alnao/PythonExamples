@@ -1,0 +1,34 @@
+service: py-example7-api-gateway
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: python3.12
+  profile: default
+  region: eu-central-1
+  stage: dev
+  # tag standard sulle risorse dello stack CloudFormation (convenzione in CLAUDE.md)
+  stackTags:
+    Name: aws-py-Lambda.py-example7-api-gateway
+    Environment: dev
+    Project: Development.aws.py-Lambda.py-example7-api-gateway
+    Owner: AlNao
+    CostCenter: dev
+    ManagedBy: Sh
+
+functions:
+  hello:
+    handler: handler.hello
+    events:
+      - httpApi:
+          path: /hello
+          method: get
+      - httpApi:
+          path: /hello/{nome}
+          method: get
+  echo:
+    handler: handler.echo
+    events:
+      - httpApi:
+          path: /echo
+          method: post

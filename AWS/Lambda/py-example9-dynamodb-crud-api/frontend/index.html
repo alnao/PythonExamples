@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lambda + DynamoDB - CRUD</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+</head>
+<body class="bg-light">
+<div class="container py-4">
+  <h1 class="h3 mb-3">Prodotti (AWS Lambda + DynamoDB)</h1>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <label for="apiUrl" class="form-label">URL base dell'API (stampato da <code>sls deploy</code>)</label>
+      <div class="input-group">
+        <input type="url" id="apiUrl" class="form-control" placeholder="https://xxxx.execute-api.eu-central-1.amazonaws.com">
+        <button class="btn btn-outline-primary" id="btnSalvaUrl">Salva e ricarica</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="avviso" class="alert alert-danger d-none"></div>
+
+  <div class="card mb-3">
+    <div class="card-header" id="titoloForm">Nuovo prodotto</div>
+    <div class="card-body">
+      <form id="form" class="row g-2">
+        <input type="hidden" id="id">
+        <div class="col-md-3"><input id="nome" class="form-control" placeholder="Nome *" required></div>
+        <div class="col-md-5"><input id="descrizione" class="form-control" placeholder="Descrizione"></div>
+        <div class="col-md-2"><input id="prezzo" type="number" step="0.01" min="0" class="form-control" placeholder="Prezzo"></div>
+        <div class="col-md-2 d-grid gap-1 d-md-flex">
+          <button class="btn btn-success flex-fill" type="submit">Salva</button>
+          <button class="btn btn-secondary d-none" type="button" id="btnAnnulla">Annulla</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <table class="table table-striped table-hover bg-white">
+    <thead><tr><th>Nome</th><th>Descrizione</th><th class="text-end">Prezzo</th><th></th></tr></thead>
+    <tbody id="righe"></tbody>
+  </table>
+  <p id="vuoto" class="text-muted d-none">Nessun prodotto presente.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let base = (localStorage.getItem('apiUrl') || '').replace(/\/$/, '');
+let elementi = [];
+$('apiUrl').value = base;
+
+function avviso(testo) {
+  $('avviso').textContent = testo || '';
+  $('avviso').classList.toggle('d-none', !testo);
+}
+
+// chiamata all'API: solleva un errore col messaggio del server
+async function api(metodo, percorso, corpo) {
+  if (!base) throw new Error("Inserire l'URL base dell'API");
+  const r = await fetch(base + percorso, {
+    method: metodo,
+    headers: corpo ? {'Content-Type': 'application/json'} : {},
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  if (r.status === 204) return null;
+  const dati = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dati.errore || ('Errore HTTP ' + r.status));
+  return dati;
+}
+
+// i valori vengono inseriti con textContent: niente HTML iniettato dai dati
+function cella(tr, testo, classe) {
+  const td = document.createElement('td');
+  td.textContent = testo;
+  if (classe) td.className = classe;
+  tr.appendChild(td);
+  return td;
+}
+
+function disegna() {
+  const tbody = $('righe');
+  tbody.replaceChildren();
+  $('vuoto').classList.toggle('d-none', elementi.length > 0);
+  for (const e of elementi) {
+    const tr = document.createElement('tr');
+    cella(tr, e.nome);
+    cella(tr, e.descrizione || '');
+    cella(tr, e.prezzo != null ? Number(e.prezzo).toFixed(2) : '', 'text-end');
+    const td = document.createElement('td');
+    td.className = 'text-end text-nowrap';
+    const bMod = document.createElement('button');
+    bMod.className = 'btn btn-sm btn-outline-primary me-1';
+    bMod.textContent = 'Modifica';
+    bMod.onclick = () => modifica(e);
+    const bDel = document.createElement('button');
+    bDel.className = 'btn btn-sm btn-outline-danger';
+    bDel.textContent = 'Elimina';
+    bDel.onclick = () => elimina(e);
+    td.append(bMod, bDel);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+}
+
+async function carica() {
+  try {
+    avviso('');
+    elementi = await api('GET', '/items');
+    disegna();
+  } catch (err) { avviso(err.message); }
+}
+
+function modifica(e) {
+  $('id').value = e.id;
+  $('nome').value = e.nome;
+  $('descrizione').value = e.descrizione || '';
+  $('prezzo').value = e.prezzo != null ? e.prezzo : '';
+  $('titoloForm').textContent = 'Modifica prodotto';
+  $('btnAnnulla').classList.remove('d-none');
+}
+
+function azzeraForm() {
+  $('form').reset();
+  $('id').value = '';
+  $('titoloForm').textContent = 'Nuovo prodotto';
+  $('btnAnnulla').classList.add('d-none');
+}
+
+async function elimina(e) {
+  if (!confirm('Eliminare "' + e.nome + '"?')) return;
+  try { await api('DELETE', '/items/' + encodeURIComponent(e.id)); await carica(); }
+  catch (err) { avviso(err.message); }
+}
+
+$('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const corpo = {nome: $('nome').value.trim(), descrizione: $('descrizione').value.trim()};
+  if ($('prezzo').value !== '') corpo.prezzo = Number($('prezzo').value);
+  try {
+    const id = $('id').value;
+    if (id) await api('PUT', '/items/' + encodeURIComponent(id), corpo);
+    else await api('POST', '/items', corpo);
+    azzeraForm();
+    await carica();
+  } catch (err) { avviso(err.message); }
+});
+
+$('btnAnnulla').onclick = azzeraForm;
+$('btnSalvaUrl').onclick = () => {
+  base = $('apiUrl').value.trim().replace(/\/$/, '');
+  localStorage.setItem('apiUrl', base);
+  carica();
+};
+
+if (base) carica();
+</script>
+</body>
+</html>

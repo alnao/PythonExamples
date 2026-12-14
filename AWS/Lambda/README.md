@@ -42,6 +42,10 @@ $ sls
 - **py-example5-file-manager**: Gestione di file S3 con trigger automatico. Lambda che si attiva quando viene caricato un file in un bucket S3 e lo elabora.
 - **py-example6-sqs-get**: Lettura di messaggi da una coda SQS. Mostra come configurare una Lambda per processare messaggi da Amazon SQS.
 - **py-example6-sqs-post**: Invio di messaggi ad una coda SQS. Esempio di come una Lambda può pubblicare messaggi in una coda SQS.
+- **py-example7-api-gateway**: Lambda esposte con una HTTP API di API Gateway (GET con parametri di path e query, POST con body JSON).
+- **py-example8-schedule**: Lambda eseguita periodicamente da EventBridge con espressioni `rate` e `cron`.
+- **py-example9-dynamodb-crud-api**: API REST CRUD su una tabella DynamoDB con 5 Lambda, più una pagina HTML/JavaScript/Bootstrap che le consuma.
+- **py-example10-bedrock-ai**: Lambda che usa l'intelligenza artificiale di Amazon Bedrock (API Converse) per riassumere, tradurre e analizzare il sentiment di un testo.
 
 
 ## Comandi Comuni per Tutti gli Esempi
@@ -82,6 +86,7 @@ $ sls
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
 | 2026-12-14 | Rimosso esempio py-example7-google1 (Google Cloud Functions) |
+| 2026-12-14 | Creati esempi 7-10: API Gateway, schedule, DynamoDB CRUD, Bedrock |
 
 
 # &lt; AlNao /&gt;
