@@ -1,0 +1,99 @@
+service: py-example9-dynamodb-crud-api
+frameworkVersion: '3'
+
+custom:
+  tableName: aws-py-lambda-example9-items
+
+provider:
+  name: aws
+  runtime: python3.12
+  profile: default
+  region: eu-central-1
+  stage: dev
+  # tag standard sulle risorse dello stack CloudFormation (convenzione in CLAUDE.md)
+  stackTags:
+    Name: aws-py-Lambda_v3.py-example9-dynamodb-crud-api
+    Environment: dev
+    Project: Development.aws.py-Lambda_v3.py-example9-dynamodb-crud-api
+    Owner: AlNao
+    CostCenter: dev
+    ManagedBy: Sh
+  environment:
+    TABLE_NAME: ${self:custom.tableName}
+  # CORS: serve alla pagina HTML aperta da file o da un altro dominio
+  httpApi:
+    cors:
+      allowedOrigins:
+        - '*'
+      allowedHeaders:
+        - Content-Type
+      allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - OPTIONS
+  # permessi minimi: solo le operazioni usate, solo su questa tabella
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:Scan
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource:
+            Fn::GetAtt: [ItemsTable, Arn]
+
+functions:
+  lista:
+    handler: handler.lista
+    events:
+      - httpApi:
+          path: /items
+          method: get
+  leggi:
+    handler: handler.leggi
+    events:
+      - httpApi:
+          path: /items/{id}
+          method: get
+  crea:
+    handler: handler.crea
+    events:
+      - httpApi:
+          path: /items
+          method: post
+  aggiorna:
+    handler: handler.aggiorna
+    events:
+      - httpApi:
+          path: /items/{id}
+          method: put
+  elimina:
+    handler: handler.elimina
+    events:
+      - httpApi:
+          path: /items/{id}
+          method: delete
+
+resources:
+  Resources:
+    ItemsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.tableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        # nessun Tags qui: i tag standard arrivano dagli stackTags; un tag "Name"
+        # esplicito avrebbe la precedenza e romperebbe la convenzione
+  Outputs:
+    TableName:
+      Value: ${self:custom.tableName}

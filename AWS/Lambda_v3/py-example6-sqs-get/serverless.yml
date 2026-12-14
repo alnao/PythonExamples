@@ -1,0 +1,37 @@
+service: py-example6-sqs-get
+frameworkVersion: '3'
+
+custom:
+  # coda creata dallo stack py-example6-sqs-post (da deployare prima)
+  queueName: aws-py-lambda-example6-queue
+
+provider:
+  name: aws
+  runtime: python3.12
+  profile: default
+  region: eu-central-1
+  stage: dev
+  # tag standard sulle risorse dello stack CloudFormation (convenzione in CLAUDE.md)
+  stackTags:
+    Name: aws-py-Lambda_v3.py-example6-sqs-get
+    Environment: dev
+    Project: Development.aws.py-Lambda_v3.py-example6-sqs-get
+    Owner: AlNao
+    CostCenter: dev
+    ManagedBy: Sh
+  environment:
+    QUEUE_NAME: ${self:custom.queueName}
+  # permessi minimi: solo lettura e cancellazione sulla coda dell'esempio
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - sqs:GetQueueUrl
+            - sqs:ReceiveMessage
+            - sqs:DeleteMessage
+          Resource: "arn:aws:sqs:${aws:region}:${aws:accountId}:${self:custom.queueName}"
+
+functions:
+  sqsget:
+    handler: handler.lambda_handler
