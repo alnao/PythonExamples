@@ -1,4 +1,5 @@
 """Connessione al database: engine (pool di connessioni) e fabbrica delle sessioni."""
+
 import os
 from collections.abc import Iterator
 
@@ -12,8 +13,8 @@ DATABASE_URL = os.getenv(
 
 engine = create_engine(
     DATABASE_URL,
-    echo=os.getenv("SQL_ECHO") == "1",   # SQL_ECHO=1 stampa ogni query eseguita
-    pool_pre_ping=True,                  # verifica la connessione prima di usarla (db riavviato)
+    echo=os.getenv("SQL_ECHO") == "1",  # SQL_ECHO=1 stampa ogni query eseguita
+    pool_pre_ping=True,  # verifica la connessione prima di usarla (db riavviato)
 )
 
 # expire_on_commit=False: dopo il commit gli oggetti restano leggibili senza nuove query

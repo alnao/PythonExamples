@@ -44,10 +44,21 @@ curl http://127.0.0.1:5001/result/<task_id>
 ```
 
 
+## Stato
+
+| Stato | Python | Test | Dipendenze |
+|---|---:|---|---|
+| attivo | 3.11+ | da aggiungere | Redis + Celery |
+
+Configurazione broker/backend tramite `CELERY_BROKER_URL` e `CELERY_RESULT_BACKEND`; usare `.env.example`.
+
+
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Redis healthcheck, dipendenze e env example aggiunti |
+| 2026-12-14 | Fix VersionMismatch: celery, kombu e redis fissati |
 
 
 # &lt; AlNao /&gt;

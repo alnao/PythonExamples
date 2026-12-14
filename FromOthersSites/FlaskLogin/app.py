@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request,redirect, url_for, session,g #g=global see documentation
 import sqlite3 as sq
 import hashlib
+import os
 
 """
 see https://www.youtube.com/watch?v=ud_nq9lapF4 Python webapp: autenticazione utenti con flask
@@ -16,7 +17,7 @@ without app.run(debug=True)
 """
 
 app=Flask(__name__)
-app.secret_key=b'1234567890' #to session is necessary, secret is secret
+app.secret_key=os.urandom(24) #to session is necessary, secret is secret
 
 """
 -- Promemoria da VsCode: "> SQLite Open database" 

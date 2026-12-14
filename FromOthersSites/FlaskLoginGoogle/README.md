@@ -33,6 +33,7 @@ python app.py
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Stato e configurazione OAuth env documentati |
 
 
 # &lt; AlNao /&gt;
@@ -57,4 +58,12 @@ Il software è distribuito secondo i termini della GNU General Public License v3
 
 
 The software is distributed under the terms of the GNU General Public License v3.0. Use, modification, and redistribution are permitted, provided that any copy or derivative work is released under the same license. The content is provided "as is", without any warranty, express or implied.
+
+## Stato
+
+| Stato | Python | Test | Dipendenze esterne |
+|---|---:|---|---|
+| attivo, adattamento tutorial | 3.13 consigliato | da aggiungere | Google OAuth 2.0 |
+
+Copiare `.env.example` in `.env`; non committare `GOOGLE_CLIENT_SECRET` né `SECRET_KEY`.
 

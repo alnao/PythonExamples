@@ -2,21 +2,38 @@
 
 Esempio minimale di autenticazione JWT con FastAPI, pronto per essere eseguito in Docker.
 
-Nota: le credenziali sono salvate dentro ad un dizionario `fake_users_db` in-memory e non un database esterno, prevedere un database esterno se necessario!
+Gli utenti registrati sono salvati in un database **PostgreSQL** (tabella `users`, con il solo hash bcrypt della password): i dati sono in un volume Docker e sopravvivono al riavvio dei container.
 
 ## Struttura
 
 - `app/main.py`: API FastAPI con:
-  - `/register`: registra un utente in un finto DB in memoria
+  - `/register`: registra un utente nella tabella `users` di PostgreSQL
   - `/token`: login OAuth2 password flow e generazione access token JWT
   - `/me`: endpoint protetto che restituisce l'utente corrente
+  - `/service`: esempio di servizio protetto dal JWT
+- `app/database.py`: connessione a PostgreSQL con SQLAlchemy 2.0 e driver psycopg 3 (`DATABASE_URL`), una sessione per richiesta.
+- `app/models.py`: modello ORM `UserModel` della tabella `users` (creata all'avvio dell'API se non esiste).
+- `docker-compose.yml`: servizi `db` (PostgreSQL 17, volume `dati_postgres`) e `api` (parte solo quando il db è pronto).
+- `.env.example`: chiave JWT, credenziali del database e `DATABASE_URL`.
 - `Dockerfile`: immagine Python 3.11 con FastAPI e Uvicorn.
 - `requirements.txt`: dipendenze Python.
 
-## Avvio locale (senza Docker)
+## Esecuzione con Docker Compose
 
 ```bash
 cd Docker/13FastAPIAuthJWT
+docker compose up -d --build
+```
+
+Poi apri `http://127.0.0.1:8000/docs`.
+
+## Avvio locale (senza Docker per l'API)
+
+PostgreSQL resta in Docker (porta `5434` sull'host), l'API gira in locale: senza `DATABASE_URL` si collega a `localhost:5434` con le credenziali di `.env.example`.
+
+```bash
+cd Docker/13FastAPIAuthJWT
+docker compose up -d db
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -25,15 +42,15 @@ uvicorn app.main:app --reload
 
 Vai su `http://127.0.0.1:8000/docs` per provare le API.
 
-## Build ed esecuzione con Docker
+## Persistenza dei dati
 
-```bash
-cd Docker/13FastAPIAuthJWT
-docker build -t fastapi-auth-jwt .
-docker run --rm -p 8000:8000 fastapi-auth-jwt
-```
-
-Poi apri `http://127.0.0.1:8000/docs`.
+- `docker compose down` ferma e rimuove i container ma **conserva** il volume `dati_postgres`: al successivo `up` gli utenti ci sono ancora.
+- `docker compose down -v` rimuove anche il volume: tutti gli utenti vengono cancellati.
+- Con `JWT_SECRET_KEY` fissa (in `.env.example`) anche i token emessi prima del riavvio restano validi fino alla scadenza (30 minuti).
+- Per vedere il contenuto della tabella:
+  ```bash
+  docker compose exec db psql -U authjwt -d authjwt -c "select id, username, full_name, created_at from users;"
+  ```
 
 
 ## Test generale
@@ -56,10 +73,21 @@ curl "http://127.0.0.1:8000/service" -H "Authorization: Bearer $token"
 ```
 
 
+## Stato
+
+| Stato | Python | Test | Persistenza |
+|---|---:|---|---|
+| attivo; demo didattico | 3.11+ | da aggiungere | PostgreSQL 17 (volume Docker) |
+
+Configurazione tramite `JWT_SECRET_KEY` e `DATABASE_URL` in `.env.example`; il demo genera una chiave JWT casuale in memoria se la variabile non è impostata. Cambiare password e chiave prima di qualsiasi uso non didattico.
+
+
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | JWT corretto per secret env, UTC e lint Ruff |
+| 2026-12-14 | Utenti persistenti su PostgreSQL con volume Docker |
 
 
 # &lt; AlNao /&gt;

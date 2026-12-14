@@ -1,12 +1,12 @@
 # Esempio 16 SQLAlchemyPostgres
 
-API REST di una piccola biblioteca con un database relazionale "serio": **FastAPI** + **SQLAlchemy 2.0** (ORM tipizzato) + **Alembic** (migrazioni) + **PostgreSQL 17**, tutto in Docker Compose.
+API REST di una piccola biblioteca con un database relazionale "serio": **FastAPI** + **SQLAlchemy 2.0** (ORM tipizzato) + **Alembic** (migrazioni) + **PostgreSQL 17**, tutto in Docker Compose, con un **frontend web Bootstrap** che usa le stesse API.
 
 ## Servizi
 | Servizio | Porta host | Descrizione |
 |---|---|---|
 | `db` | 5433 | PostgreSQL 17 con volume persistente `dati_postgres` (5433 per non scontrarsi con un PostgreSQL locale) |
-| `api` | 8000 | FastAPI; all'avvio esegue `alembic upgrade head`, inserisce i dati di esempio e avvia uvicorn |
+| `api` | 8000 | FastAPI; all'avvio esegue `alembic upgrade head`, inserisce i dati di esempio e avvia uvicorn; serve anche il frontend su `/ui/` |
 | `adminer` | 8081 | interfaccia web per guardare le tabelle: sistema PostgreSQL, server `db`, utente, password e database `biblioteca` |
 
 ## Modello dei dati
@@ -31,8 +31,9 @@ autori 1 ──── N libri N ──── N categorie
 │   ├── models.py        modelli ORM 2.0 (Mapped, mapped_column, relationship)
 │   ├── schemas.py       schemi Pydantic di input e output
 │   ├── repository.py    tutte le query SQLAlchemy
-│   ├── main.py          endpoint FastAPI e gestione errori
-│   └── seed.py          dati di esempio
+│   ├── main.py          endpoint FastAPI, gestione errori e mount del frontend
+│   ├── seed.py          dati di esempio
+│   └── static/          frontend: index.html (Bootstrap 5) e app.js (JavaScript senza framework)
 ├── alembic/
 │   ├── env.py
 │   └── versions/        0001_schema_iniziale.py, 0002_prestiti.py
@@ -58,7 +59,20 @@ autori 1 ──── N libri N ──── N categorie
 cd Docker/16SQLAlchemyPostgres
 docker compose up --build
 ```
-Documentazione interattiva delle API: http://localhost:8000/docs
+- Frontend web: http://localhost:8000/ui/
+- Documentazione interattiva delle API: http://localhost:8000/docs
+
+## Frontend web
+Pagina unica in `app/static/`: **Bootstrap 5.3** e **Bootstrap Icons** da cdnjs, più JavaScript senza framework (`app.js`) che chiama le API REST con `fetch`. FastAPI la serve con `StaticFiles` montato su `/ui`, quindi stessa origine delle API e nessun CORS da configurare.
+
+| Sezione | Cosa si può fare | API usate |
+|---|---|---|
+| Statistiche (in alto) | numero di libri, autori, prestiti aperti, valore del catalogo, autore più prolifico | `GET /statistiche` |
+| Catalogo | ricerca per titolo/cognome, categoria, autore e anno; badge delle categorie cliccabili; paginazione da 10; dettaglio del libro con copie disponibili; nuovo libro (modale); prestito | `GET /libri`, `GET /libri/{id}`, `GET /libri/{id}/disponibili`, `POST /libri`, `POST /libri/{id}/prestiti` |
+| Autori | elenco con numero di libri (cliccabile: filtra il catalogo), nuovo autore, eliminazione con conferma (cancella anche libri e prestiti) | `GET /autori`, `POST /autori`, `DELETE /autori/{id}` |
+| Prestiti | prestiti in corso o tutti, restituzione | `GET /prestiti`, `POST /prestiti/{id}/restituzione` |
+
+Gli errori delle API compaiono come notifiche: validazione Pydantic (422, con il campo sbagliato), vincoli del database violati (409, con il messaggio di PostgreSQL, es. ISBN o autore duplicato), nessuna copia disponibile (409), risorsa inesistente (404). I testi presi dal database sono sempre inseriti nella pagina come testo (escape), mai come HTML. La navbar ha i link a `/docs` e ad Adminer.
 
 ## Esempi di chiamate
 ```bash
@@ -67,6 +81,7 @@ curl http://localhost:8000/autori
 curl "http://localhost:8000/libri?categoria=classici"
 curl "http://localhost:8000/libri?q=calvino&anno_da=1960"
 curl http://localhost:8000/statistiche
+curl "http://localhost:8000/prestiti?aperti=true"      # prestiti in corso, con il titolo del libro
 
 # nuovo autore e nuovo libro (le categorie mancanti vengono create)
 curl -X POST http://localhost:8000/autori -H "Content-Type: application/json" \
@@ -106,7 +121,7 @@ Per eseguirli sul PostgreSQL vero si usa un database separato, perché ogni test
 docker compose exec db createdb -U biblioteca biblioteca_test
 TEST_DATABASE_URL=postgresql+psycopg://biblioteca:biblioteca@localhost:5433/biblioteca_test ../../.venv/bin/pytest
 ```
-Risultato atteso in entrambi i casi: `21 passed`.
+Risultato atteso in entrambi i casi: `24 passed` (compresi l'elenco dei prestiti e il frontend servito su `/ui/`).
 
 ## Avvio senza Docker per l'API
 Con il solo database in Docker:
@@ -129,6 +144,8 @@ docker compose down -v     # ferma i container e cancella anche il volume con i 
 |------|----------|
 | 2026-11-09 | Prima versione: SQLAlchemy con Alembic e PostgreSQL |
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Healthcheck API aggiunto e configurazione uv standardizzata |
+| 2026-12-14 | Frontend web Bootstrap e API elenco prestiti |
 
 
 # &lt; AlNao /&gt;

@@ -1,5 +1,6 @@
 flask==3.0.3
-celery[redis]==5.4.0
-redis==5.0.8
-
-
+# celery, kombu e redis vanno fissati insieme: kombu non fissato si aggiornava da solo
+# e kombu 5.7 richiede redis-py >= 6.1 (errore VersionMismatch su /enqueue)
+celery[redis]==5.7.0
+kombu==5.7.0
+redis==8.2.0

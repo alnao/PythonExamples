@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biblioteca - SQLAlchemy e PostgreSQL</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    .stat-valore { font-size: 1.6rem; font-weight: 600; }
+    .table td { vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-body-tertiary">
+
+<nav class="navbar navbar-expand bg-dark" data-bs-theme="dark">
+  <div class="container-xl">
+    <span class="navbar-brand"><i class="bi bi-book-half"></i> Biblioteca</span>
+    <span class="navbar-text small d-none d-md-inline">FastAPI · SQLAlchemy 2.0 · PostgreSQL</span>
+    <div class="navbar-nav ms-auto">
+      <a class="nav-link" href="/docs" target="_blank"><i class="bi bi-braces"></i> API docs</a>
+      <a class="nav-link" href="http://localhost:8081" target="_blank"><i class="bi bi-database"></i> Adminer</a>
+    </div>
+  </div>
+</nav>
+
+<main class="container-xl py-4">
+
+  <!-- statistiche: GET /statistiche -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">Libri</div><div class="stat-valore" id="st-libri">-</div>
+    </div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">Autori</div><div class="stat-valore" id="st-autori">-</div>
+    </div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">Prestiti aperti</div><div class="stat-valore" id="st-prestiti">-</div>
+    </div></div></div>
+    <div class="col-6 col-lg"><div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">Valore catalogo</div><div class="stat-valore" id="st-valore">-</div>
+    </div></div></div>
+    <div class="col-12 col-lg"><div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">Autore più prolifico</div><div class="stat-valore fs-5" id="st-prolifico">-</div>
+    </div></div></div>
+  </div>
+
+  <ul class="nav nav-tabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active" id="tab-catalogo" data-bs-toggle="tab" data-bs-target="#pane-catalogo" type="button"><i class="bi bi-journals"></i> Catalogo</button></li>
+    <li class="nav-item"><button class="nav-link" id="tab-autori" data-bs-toggle="tab" data-bs-target="#pane-autori" type="button"><i class="bi bi-people"></i> Autori</button></li>
+    <li class="nav-item"><button class="nav-link" id="tab-prestiti" data-bs-toggle="tab" data-bs-target="#pane-prestiti" type="button"><i class="bi bi-arrow-left-right"></i> Prestiti</button></li>
+  </ul>
+
+  <div class="tab-content bg-body border border-top-0 rounded-bottom p-3">
+
+    <!-- ===== catalogo: GET /libri con filtri e paginazione ===== -->
+    <div class="tab-pane fade show active" id="pane-catalogo" role="tabpanel">
+      <form id="form-filtri" class="row g-2 align-items-end mb-2">
+        <div class="col-md-4">
+          <label class="form-label small" for="f-q">Titolo o cognome autore</label>
+          <input class="form-control" id="f-q" placeholder="es. calvino">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="f-categoria">Categoria</label>
+          <select class="form-select" id="f-categoria"><option value="">tutte</option></select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="f-autore">Autore</label>
+          <select class="form-select" id="f-autore"><option value="">tutti</option></select>
+        </div>
+        <div class="col-md-1">
+          <label class="form-label small" for="f-anno">Dall'anno</label>
+          <input class="form-control" id="f-anno" type="number" min="1450" max="2100">
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Cerca</button>
+          <button class="btn btn-outline-secondary" type="button" id="azzera-filtri">Azzera</button>
+          <button class="btn btn-success ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#modal-libro"><i class="bi bi-plus-lg"></i> Libro</button>
+        </div>
+      </form>
+      <div class="d-flex flex-wrap gap-1 mb-3" id="badge-categorie"></div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead><tr><th>Titolo</th><th>Autore</th><th>Anno</th><th>Categorie</th><th class="text-end">Copie</th><th class="text-end">Prezzo</th><th></th></tr></thead>
+          <tbody id="tabella-libri"></tbody>
+        </table>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-secondary" id="pag-prec"><i class="bi bi-chevron-left"></i> Precedenti</button>
+        <button class="btn btn-sm btn-outline-secondary" id="pag-succ">Successivi <i class="bi bi-chevron-right"></i></button>
+        <span class="small text-body-secondary" id="pag-info"></span>
+      </div>
+    </div>
+
+    <!-- ===== autori: GET/POST/DELETE /autori ===== -->
+    <div class="tab-pane fade" id="pane-autori" role="tabpanel">
+      <div class="row g-4">
+        <div class="col-lg-8">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead><tr><th>Cognome</th><th>Nome</th><th>Nato il</th><th class="text-end">Libri</th><th></th></tr></thead>
+              <tbody id="tabella-autori"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="card">
+            <div class="card-header">Nuovo autore</div>
+            <form class="card-body" id="form-autore">
+              <div class="mb-2"><label class="form-label small" for="a-nome">Nome</label><input class="form-control" id="a-nome" required maxlength="100"></div>
+              <div class="mb-2"><label class="form-label small" for="a-cognome">Cognome</label><input class="form-control" id="a-cognome" required maxlength="100"></div>
+              <div class="mb-3"><label class="form-label small" for="a-nato">Data di nascita (opzionale)</label><input class="form-control" id="a-nato" type="date"></div>
+              <button class="btn btn-success w-100" type="submit"><i class="bi bi-person-plus"></i> Aggiungi</button>
+              <div class="form-text">Nome e cognome devono essere unici: un duplicato viene rifiutato dal vincolo UNIQUE (409).</div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== prestiti: GET /prestiti e restituzione ===== -->
+    <div class="tab-pane fade" id="pane-prestiti" role="tabpanel">
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" id="solo-aperti" checked>
+        <label class="form-check-label" for="solo-aperti">Solo prestiti in corso</label>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead><tr><th>#</th><th>Libro</th><th>Utente</th><th>Preso il</th><th>Stato</th><th></th></tr></thead>
+          <tbody id="tabella-prestiti"></tbody>
+        </table>
+      </div>
+      <div class="form-text">Per un nuovo prestito usa il pulsante <i class="bi bi-box-arrow-right"></i> nel catalogo: senza copie disponibili l'API risponde 409.</div>
+    </div>
+  </div>
+</main>
+
+<!-- modale: nuovo libro (POST /libri) -->
+<div class="modal fade" id="modal-libro" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <form class="modal-content" id="form-libro">
+      <div class="modal-header"><h5 class="modal-title">Nuovo libro</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body row g-3">
+        <div class="col-md-8"><label class="form-label" for="l-titolo">Titolo</label><input class="form-control" id="l-titolo" required maxlength="200"></div>
+        <div class="col-md-4"><label class="form-label" for="l-isbn">ISBN-13</label><input class="form-control" id="l-isbn" required pattern="\d{13}" placeholder="13 cifre"></div>
+        <div class="col-md-6"><label class="form-label" for="l-autore">Autore</label><select class="form-select" id="l-autore" required></select></div>
+        <div class="col-md-2"><label class="form-label" for="l-anno">Anno</label><input class="form-control" id="l-anno" type="number" required min="1450" max="2100"></div>
+        <div class="col-md-2"><label class="form-label" for="l-copie">Copie</label><input class="form-control" id="l-copie" type="number" required min="0" value="1"></div>
+        <div class="col-md-2"><label class="form-label" for="l-prezzo">Prezzo €</label><input class="form-control" id="l-prezzo" type="number" required min="0.01" step="0.01"></div>
+        <div class="col-12"><label class="form-label" for="l-categorie">Categorie</label><input class="form-control" id="l-categorie" list="lista-categorie" placeholder="separate da virgola, es. romanzo, classici">
+          <datalist id="lista-categorie"></datalist>
+          <div class="form-text">Le categorie che non esistono vengono create.</div></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annulla</button><button class="btn btn-success" type="submit">Salva</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- modale: prestito (POST /libri/{id}/prestiti) -->
+<div class="modal fade" id="modal-prestito" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="form-prestito">
+      <div class="modal-header"><h5 class="modal-title">Prestito</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="mb-2">Libro: <strong id="p-titolo"></strong></p>
+        <p class="small text-body-secondary" id="p-disponibili"></p>
+        <input type="hidden" id="p-libro">
+        <label class="form-label" for="p-utente">Utente</label>
+        <input class="form-control" id="p-utente" required maxlength="100">
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annulla</button><button class="btn btn-primary" type="submit">Registra prestito</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- modale: dettaglio libro (GET /libri/{id} e /libri/{id}/disponibili) -->
+<div class="modal fade" id="modal-dettaglio" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="d-titolo"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="d-corpo"></div>
+    </div>
+  </div>
+</div>
+
+<!-- modale: conferma eliminazione autore (DELETE /autori/{id}) -->
+<div class="modal fade" id="modal-elimina" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Elimina autore</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"><p id="e-testo"></p><input type="hidden" id="e-autore"></div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annulla</button><button class="btn btn-danger" id="e-conferma">Elimina</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="notifiche"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

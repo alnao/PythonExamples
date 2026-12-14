@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka consumer - esecuzioni</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1f2328; }
+    header { background: #1f2937; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header a { color: #93c5fd; }
+    main { max-width: 1300px; margin: 0 auto; padding: 20px 24px; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .stat { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 16px; min-width: 120px; }
+    .stat .valore { font-size: 24px; font-weight: 700; }
+    .stat .nome { color: #6b7280; font-size: 13px; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; }
+    .barra { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+    td.json { font-family: ui-monospace, monospace; word-break: break-all; max-width: 380px; }
+    .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+    .badge.ok { background: #dcfce7; color: #15803d; }
+    .badge.error { background: #fee2e2; color: #b91c1c; }
+    .muted { color: #6b7280; font-size: 13px; }
+  </style>
+</head>
+<body>
+<header>
+  <strong>Kafka consumer &middot; topic <code>{{ topic }}</code> &middot; group <code>{{ group_id }}</code></strong>
+  <a href="{{ producer_url }}" target="_blank">&larr; Invia messaggi (producer)</a>
+</header>
+<main>
+  <div class="stats">
+    <div class="stat"><div class="valore" id="s-total">0</div><div class="nome">esecuzioni</div></div>
+    <div class="stat"><div class="valore" id="s-ok" style="color:#15803d">0</div><div class="nome">ok</div></div>
+    <div class="stat"><div class="valore" id="s-error" style="color:#b91c1c">0</div><div class="nome">in errore</div></div>
+    <div class="stat"><div class="valore" id="s-status" style="font-size:16px">-</div><div class="nome">stato consumer</div></div>
+  </div>
+
+  <div class="card">
+    <div class="barra">
+      <label>Filtro
+        <select id="filtro">
+          <option value="">tutte</option>
+          <option value="ok">solo ok</option>
+          <option value="error">solo errori</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="auto" checked> aggiornamento automatico (2 s)</label>
+      <span class="muted" id="aggiornato"></span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Ricevuto</th><th>Partition / offset</th><th>Chiave</th><th>Latenza</th>
+            <th>Durata</th><th>Esito</th><th>Messaggio</th><th>Risultato / errore</th></tr>
+      </thead>
+      <tbody id="esecuzioni"></tbody>
+    </table>
+    <p class="muted">Lo storico è in memoria (ultime esecuzioni dall'avvio del consumer). API: <code>GET /executions?status=error&amp;limit=10</code></p>
+  </div>
+</main>
+<script>
+  function cella(testo, classe) {
+    const td = document.createElement("td");
+    td.textContent = testo;
+    if (classe) td.className = classe;
+    return td;
+  }
+
+  function testo(valore) {
+    if (valore === null || valore === undefined) return "-";
+    return typeof valore === "string" ? valore : JSON.stringify(valore);
+  }
+
+  function rigaVuota() {
+    const tr = document.createElement("tr");
+    const td = cella("Nessuna esecuzione: invia un messaggio dal producer", "muted");
+    td.colSpan = 9;
+    tr.append(td);
+    return tr;
+  }
+
+  async function carica() {
+    const filtro = document.getElementById("filtro").value;
+    const risposta = await fetch("/executions" + (filtro ? "?status=" + filtro : ""));
+    const dati = await risposta.json();
+    for (const k of ["total", "ok", "error", "status"]) {
+      document.getElementById("s-" + k).textContent = dati.stats[k];
+    }
+    document.getElementById("aggiornato").textContent = "aggiornato alle " + new Date().toLocaleTimeString();
+    const tbody = document.getElementById("esecuzioni");
+    if (!dati.executions.length) {
+      tbody.replaceChildren(rigaVuota());
+      return;
+    }
+    tbody.replaceChildren(...dati.executions.map((e) => {
+      const tr = document.createElement("tr");
+      const esito = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "badge " + e.status;
+      badge.textContent = e.status;
+      esito.append(badge);
+      tr.append(
+        cella(e.id),
+        cella(new Date(e.received_at).toLocaleTimeString()),
+        cella(e.partition + " / " + e.offset),
+        cella(e.key ?? "-"),
+        cella(e.latency_ms === null ? "-" : e.latency_ms + " ms"),
+        cella(e.duration_ms + " ms"),
+        esito,
+        cella(testo(e.value), "json"),
+        cella(e.status === "ok" ? testo(e.result) : e.error, "json"),
+      );
+      return tr;
+    }));
+  }
+
+  document.getElementById("filtro").addEventListener("change", carica);
+  carica();
+  setInterval(() => { if (document.getElementById("auto").checked) carica(); }, 2000);
+</script>
+</body>
+</html>

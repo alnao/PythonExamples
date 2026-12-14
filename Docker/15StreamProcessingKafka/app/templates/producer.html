@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka producer</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1f2328; }
+    header { background: #1f2937; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header a { color: #93c5fd; }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px 24px; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    label { display: block; font-weight: 600; margin: 10px 0 4px; }
+    textarea, input { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 14px; padding: 8px; border: 1px solid #d0d7de; border-radius: 6px; }
+    textarea { min-height: 110px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    button { padding: 8px 14px; border: 0; border-radius: 6px; cursor: pointer; background: #e5e7eb; }
+    button.primary { background: #2563eb; color: #fff; font-weight: 600; }
+    #esito { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+    .ok { color: #15803d; } .err { color: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+    td.json { font-family: ui-monospace, monospace; word-break: break-all; }
+    .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e5e7eb; }
+    .badge.manual { background: #dbeafe; color: #1e40af; }
+    .muted { color: #6b7280; font-size: 13px; }
+  </style>
+</head>
+<body>
+<header>
+  <strong>Kafka producer &middot; topic <code>{{ topic }}</code></strong>
+  <a href="{{ consumer_url }}" target="_blank">Esecuzioni del consumer &rarr;</a>
+</header>
+<main>
+  <div class="card">
+    <h3 style="margin-top:0">Invia un messaggio</h3>
+    <label for="messaggio">Messaggio (oggetto JSON)</label>
+    <textarea id="messaggio">{"text": "ciao Kafka, messaggio manuale"}</textarea>
+    <label for="chiave">Chiave (opzionale: messaggi con la stessa chiave vanno nella stessa partizione)</label>
+    <input id="chiave" placeholder="es. ordine-42">
+    <div class="row">
+      <button class="primary" id="invia">Invia</button>
+      <button data-esempio='{"text": "ciao Kafka, messaggio manuale"}'>Esempio testo</button>
+      <button data-esempio='{"ordine": 42, "importo": 19.9, "text": "nuovo ordine"}'>Esempio ordine</button>
+      <button data-esempio='["non", "un", "oggetto"]'>Esempio non valido (400)</button>
+    </div>
+    <div id="esito"></div>
+    <p class="muted">Invio automatico: {{ "attivo (ogni 10-100 secondi)" if auto_produce else "disattivato (AUTO_PRODUCE=false)" }}.
+      Ogni messaggio riceve <code>source</code> e <code>timestamp</code> se non già presenti.</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Ultimi messaggi inviati</h3>
+    <table>
+      <thead><tr><th>Inviato</th><th>Origine</th><th>Partition / offset</th><th>Chiave</th><th>Messaggio</th></tr></thead>
+      <tbody id="inviati"><tr><td colspan="5" class="muted">Nessun messaggio inviato</td></tr></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const esito = document.getElementById("esito");
+
+  function cella(testo, classe) {
+    const td = document.createElement("td");
+    td.textContent = testo;
+    if (classe) td.className = classe;
+    return td;
+  }
+
+  function ora(iso) {
+    return new Date(iso).toLocaleTimeString();
+  }
+
+  async function caricaInviati() {
+    const risposta = await fetch("/sent");
+    const inviati = await risposta.json();
+    const tbody = document.getElementById("inviati");
+    if (!inviati.length) return;
+    tbody.replaceChildren(...inviati.map((r) => {
+      const tr = document.createElement("tr");
+      const origine = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "badge " + (r.value.source || "");
+      badge.textContent = r.value.source || "-";
+      origine.append(badge);
+      tr.append(cella(ora(r.sent_at)), origine, cella(r.partition + " / " + r.offset),
+                cella(r.key ?? "-"), cella(JSON.stringify(r.value), "json"));
+      return tr;
+    }));
+  }
+
+  document.getElementById("invia").addEventListener("click", async () => {
+    let corpo;
+    try {
+      corpo = JSON.parse(document.getElementById("messaggio").value);
+    } catch (e) {
+      esito.className = "err";
+      esito.textContent = "JSON non valido: " + e.message;
+      return;
+    }
+    const chiave = document.getElementById("chiave").value.trim();
+    const url = "/send" + (chiave ? "?key=" + encodeURIComponent(chiave) : "");
+    const risposta = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(corpo),
+    });
+    const dati = await risposta.json();
+    esito.className = risposta.ok ? "ok" : "err";
+    esito.textContent = risposta.ok
+      ? `Inviato su partition ${dati.partition}, offset ${dati.offset}`
+      : `Errore ${risposta.status}: ${dati.error}`;
+    caricaInviati();
+  });
+
+  document.querySelectorAll("[data-esempio]").forEach((b) =>
+    b.addEventListener("click", () => {
+      document.getElementById("messaggio").value = b.dataset.esempio;
+    }));
+
+  caricaInviati();
+  setInterval(caricaInviati, 3000);
+</script>
+</body>
+</html>

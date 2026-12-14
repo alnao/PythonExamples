@@ -1,4 +1,4 @@
-"""Bucket S3: elenco, proprieta', navigazione per cartelle, download con URL firmato e upload."""
+"""Bucket S3: elenco, proprieta', navigazione per cartelle, download con URL firmato, upload ed eliminazione di file."""
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -136,3 +136,13 @@ class AwsS3:
 
     def upload(self, bucket, key, fileobj):
         self.client.upload_fileobj(fileobj, bucket, key)
+
+    def delete_object(self, bucket, key):
+        """
+        Elimina un file. Le cartelle (chiavi che finiscono con '/') non si eliminano da qui.
+        Con il versioning attivo S3 aggiunge un delete marker: le versioni precedenti restano.
+        """
+        if key.endswith('/'):
+            raise ValueError('Si possono eliminare solo i file, non le cartelle')
+        self.client.delete_object(Bucket=bucket, Key=key)
+        return {'message': f"Eliminato s3://{bucket}/{key}", 'key': key}

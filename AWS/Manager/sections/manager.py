@@ -15,6 +15,7 @@ API:
     POST /api/manager/<servizio>/<azione>      azione (JSON con region e parametri)
     GET  /api/manager/s3/download              redirect all'URL firmato dell'oggetto
     POST /api/manager/s3/upload                upload multipart (bucket, prefix, file)
+    POST /api/manager/s3/delete                eliminazione di un file (azione generica: bucket, key)
 """
 
 import logging
@@ -67,10 +68,11 @@ def limit(name='list_limit'):
 SERVICES = {
     's3': dict(
         tags=lambda i: ('arn', f"arn:aws:s3:::{i['Name']}"),
-        title='S3', icon='fa-bucket', desc='Bucket, proprieta\', cartelle, download e upload di file',
+        title='S3', icon='fa-bucket', desc='Bucket, proprieta\', cartelle, download, upload ed eliminazione di file',
         global_=True, cls=AwsS3, list=lambda o: o.bucket_list(),
         get={'objects': lambda o, a: o.object_list(need(a, 'bucket'), a.get('prefix', ''), limit()),
-             'info': lambda o, a: o.bucket_info(need(a, 'bucket'))}),
+             'info': lambda o, a: o.bucket_info(need(a, 'bucket'))},
+        post={'delete': lambda o, d: o.delete_object(need(d, 'bucket'), need(d, 'key'))}),
     'ec2': dict(
         tags=lambda i: ('inline', i.get('Tags')),
         title='EC2', icon='fa-server', desc='Istanze: dettaglio, avvio e arresto',

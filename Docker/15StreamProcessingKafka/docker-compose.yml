@@ -34,6 +34,15 @@ services:
     environment:
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_TOPIC=demo-topic
+      - AUTO_PRODUCE=true            # false = solo messaggi manuali
+      - CONSUMER_UI_URL=http://localhost:5011
+    ports:
+      - "5010:5010"                  # pagina web e API per inviare messaggi manuali
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5010/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     command: python -m app.producer
 
   consumer:
@@ -45,6 +54,14 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_TOPIC=demo-topic
       - KAFKA_GROUP_ID=demo-group
+      - PRODUCER_UI_URL=http://localhost:5010
+    ports:
+      - "5011:5011"                  # pagina web e API con le esecuzioni del consumer
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5011/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     command: python -m app.consumer
 
 

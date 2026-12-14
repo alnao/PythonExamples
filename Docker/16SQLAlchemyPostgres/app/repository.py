@@ -2,6 +2,7 @@
 
 Stile 2.0: select(...) costruisce la query, session.scalars()/session.execute() la esegue.
 """
+
 from datetime import date
 from decimal import Decimal
 
@@ -21,10 +22,11 @@ class OperazioneNonValidaError(Exception):
 
 # ---------- autori ----------
 
+
 def crea_autore(session: Session, nome: str, cognome: str, nato_il: date | None = None) -> Autore:
     autore = Autore(nome=nome, cognome=cognome, nato_il=nato_il)
     session.add(autore)
-    session.commit()          # IntegrityError se l'autore esiste già (vincolo unique)
+    session.commit()  # IntegrityError se l'autore esiste già (vincolo unique)
     return autore
 
 
@@ -50,28 +52,47 @@ def get_autore(session: Session, autore_id: int) -> Autore:
 
 
 def elimina_autore(session: Session, autore_id: int) -> None:
-    session.delete(get_autore(session, autore_id))   # cascade: elimina anche i libri
+    session.delete(get_autore(session, autore_id))  # cascade: elimina anche i libri
     session.commit()
 
 
 # ---------- categorie e libri ----------
 
+
 def categorie_per_nome(session: Session, nomi: list[str]) -> list[Categoria]:
     """Restituisce le categorie con quei nomi, creando quelle che mancano."""
     nomi = sorted({n.strip().lower() for n in nomi if n.strip()})
-    esistenti = {c.nome: c for c in session.scalars(select(Categoria).where(Categoria.nome.in_(nomi)))}
+    esistenti = {
+        c.nome: c for c in session.scalars(select(Categoria).where(Categoria.nome.in_(nomi)))
+    }
     nuove = [Categoria(nome=n) for n in nomi if n not in esistenti]
     session.add_all(nuove)
     return [*esistenti.values(), *nuove]
 
 
-def crea_libro(session: Session, *, titolo: str, isbn: str, anno: int, prezzo: Decimal,
-               autore_id: int, copie: int = 1, categorie: list[str] | None = None) -> Libro:
-    autore = session.get(Autore, autore_id)          # get = lettura per chiave primaria
+def crea_libro(
+    session: Session,
+    *,
+    titolo: str,
+    isbn: str,
+    anno: int,
+    prezzo: Decimal,
+    autore_id: int,
+    copie: int = 1,
+    categorie: list[str] | None = None,
+) -> Libro:
+    autore = session.get(Autore, autore_id)  # get = lettura per chiave primaria
     if autore is None:
         raise NonTrovatoError(f"Autore {autore_id} non trovato")
-    libro = Libro(titolo=titolo, isbn=isbn, anno=anno, prezzo=prezzo, copie=copie, autore=autore,
-                  categorie=categorie_per_nome(session, categorie or []))
+    libro = Libro(
+        titolo=titolo,
+        isbn=isbn,
+        anno=anno,
+        prezzo=prezzo,
+        copie=copie,
+        autore=autore,
+        categorie=categorie_per_nome(session, categorie or []),
+    )
     session.add(libro)
     session.commit()
     return get_libro(session, libro.id)
@@ -89,15 +110,23 @@ def get_libro(session: Session, libro_id: int) -> Libro:
     return libro
 
 
-def cerca_libri(session: Session, *, testo: str | None = None, categoria: str | None = None,
-                autore_id: int | None = None, anno_da: int | None = None,
-                limit: int = 20, offset: int = 0) -> list[Libro]:
+def cerca_libri(
+    session: Session,
+    *,
+    testo: str | None = None,
+    categoria: str | None = None,
+    autore_id: int | None = None,
+    anno_da: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[Libro]:
     """Filtri opzionali aggiunti alla query solo se valorizzati."""
     query = _query_libri()
     if testo:
         modello = f"%{testo}%"
-        query = query.join(Libro.autore).where(or_(
-            Libro.titolo.ilike(modello), Autore.cognome.ilike(modello)))
+        query = query.join(Libro.autore).where(
+            or_(Libro.titolo.ilike(modello), Autore.cognome.ilike(modello))
+        )
     if categoria:
         query = query.where(Libro.categorie.any(Categoria.nome == categoria.lower()))
     if autore_id is not None:
@@ -110,9 +139,11 @@ def cerca_libri(session: Session, *, testo: str | None = None, categoria: str | 
 
 # ---------- prestiti ----------
 
+
 def copie_disponibili(session: Session, libro: Libro) -> int:
     aperti = session.scalar(
-        select(func.count()).select_from(Prestito)
+        select(func.count())
+        .select_from(Prestito)
         .where(Prestito.libro_id == libro.id, Prestito.restituito_il.is_(None))
     )
     return libro.copie - aperti
@@ -133,18 +164,31 @@ def presta_libro(session: Session, libro_id: int, utente: str) -> Prestito:
     return prestito
 
 
+def lista_prestiti(session: Session, solo_aperti: bool = False) -> list[Prestito]:
+    """Prestiti dal più recente, con il libro caricato insieme (selectinload)."""
+    query = (
+        select(Prestito)
+        .options(selectinload(Prestito.libro))
+        .order_by(Prestito.preso_il.desc(), Prestito.id.desc())
+    )
+    if solo_aperti:
+        query = query.where(Prestito.restituito_il.is_(None))
+    return list(session.scalars(query))
+
+
 def restituisci(session: Session, prestito_id: int) -> Prestito:
     prestito = session.get(Prestito, prestito_id)
     if prestito is None:
         raise NonTrovatoError(f"Prestito {prestito_id} non trovato")
     if prestito.restituito_il is not None:
         raise OperazioneNonValidaError("Prestito già restituito")
-    prestito.restituito_il = date.today()     # l'ORM rileva la modifica e fa UPDATE al commit
+    prestito.restituito_il = date.today()  # l'ORM rileva la modifica e fa UPDATE al commit
     session.commit()
     return prestito
 
 
 # ---------- statistiche: query di aggregazione ----------
+
 
 def statistiche(session: Session) -> dict:
     per_categoria = session.execute(
@@ -164,8 +208,11 @@ def statistiche(session: Session) -> dict:
         "libri": session.scalar(select(func.count()).select_from(Libro)),
         "autori": session.scalar(select(func.count()).select_from(Autore)),
         "prestiti_aperti": session.scalar(
-            select(func.count()).select_from(Prestito).where(Prestito.restituito_il.is_(None))),
+            select(func.count()).select_from(Prestito).where(Prestito.restituito_il.is_(None))
+        ),
         "libri_per_categoria": dict(per_categoria),
-        "valore_catalogo": session.scalar(select(func.coalesce(func.sum(Libro.prezzo * Libro.copie), 0))),
+        "valore_catalogo": session.scalar(
+            select(func.coalesce(func.sum(Libro.prezzo * Libro.copie), 0))
+        ),
         "autore_piu_prolifico": f"{prolifico.nome} {prolifico.cognome}" if prolifico else None,
     }

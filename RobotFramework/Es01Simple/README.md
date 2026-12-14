@@ -1,48 +1,53 @@
-# RobotFramework esempio 01 simple
+# RobotFramework esempio 01 — login locale
 
-Caratteristiche di questo esempio:
-- Sito di test reale: Usa the-internet.herokuapp.com che è un sito dedicato ai test
-- Credenziali valide: Username: tomsmith, Password: SuperSecretPassword!
-- Test multipli: Include test positivi e negativi
-- Setup e Teardown: Gestisce automaticamente apertura/chiusura browser
-- Attese esplicite: Usa Wait Until Element Is Visible per maggiore stabilità
-- Selettori robusti: Usa ID e CSS selectors appropriati
-- Documentazione: Ogni keyword è documentata
-- Tags: Per organizzare e filtrare i test
+Esempio E2E completamente locale. Nessun sito pubblico viene usato: Flask serve una pagina login, Selenium Chrome esegue i test e Robot produce report HTML/XML.
 
-Struttura progetto
-```
-├── README.md                   # questo file
-├── run-test.sh                 # script sh per lanciare i test
-├── test.resource               # file delle risorse del robot framework
-└── test.robot                  # script con i test di robot framework
+## Avvio completo
+
+```bash
+cd RobotFramework/Es01Simple
+docker compose --profile e2e up --build --abort-on-container-exit
+docker compose --profile e2e down -v
 ```
 
-## Installazione
-Comandi per l'installazione di *RobotFramework* su server dove è già presente python3 (3.9+):
-```
-pip3 install --user robotframework robotframework-jsonlibrary robotframework-requests robotframework-databaselibrary boto3 kafka-python requests PyMySQL psycopg2-binary --break-system-packages
-robot --outputdir robotoutput test-install.robot
+## Variabili
+
+- `APP_URL`: URL dell'applicazione, default `http://app:5000/login`
+- `SELENIUM_URL`: Selenium Grid, default `http://chrome:4444/wd/hub`
+
+## Struttura
+
+```text
+Es01Simple/
+├── app.py
+├── Dockerfile
+├── docker-compose.yml
+├── test.robot
+├── test.resource
+└── run-tests.sh
 ```
 
-# Esecuzione robot framework
-Comando per l'esecuzione dei test Robot Framework:
-```
-sh run-tests.sh
-```
-E vedere la cartella di output `robotoutput` il risultato dei test.
+## Test inclusi
 
+- login valido;
+- username errato;
+- password errata;
+- campi vuoti.
 
 ## Changelog
+
 | Data | Modifica |
 |------|----------|
-| 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-11-30 | Sostituito il sito pubblico con app Flask locale e Selenium Grid |
 
+# &lt; AlNao /&gt;
+Tutti i codici sorgente e le informazioni presenti in questo repository sono frutto di un attento e paziente lavoro di sviluppo da parte di AlNao.
 
-# AlNao.it
-Nessun contenuto in questo repository è stato creato con IA o automaticamente, tutto il codice è stato scritto con molta pazienza da Alberto Nao. Se il codice è stato preso da altri siti/progetti è sempre indicata la fonte. Per maggior informazioni visitare il sito [AlNao.it](https://www.alnao.it/).
+Alcuni contenuti sono stati realizzati con il supporto di strumenti di intelligenza artificiale e sono stati verificati prima della pubblicazione.
+
+Per ulteriori informazioni visitare [AlNao.it](https://www.alnao.it).
 
 ## License
-Public projects 
-<a href="https://it.wikipedia.org/wiki/GNU_General_Public_License"  valign="middle"><img src="https://img.shields.io/badge/License-GNU-blue" style="height:22px;"  valign="middle"></a> 
+Public projects
+<a href="https://it.wikipedia.org/wiki/GNU_General_Public_License" valign="middle"><img src="https://img.shields.io/badge/License-GNU-blue" style="height:22px;" valign="middle"></a>
 *Free Software!*

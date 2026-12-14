@@ -3,6 +3,7 @@
 Sono separati dai modelli ORM: l'API non espone per forza tutte le colonne
 e la struttura delle tabelle può cambiare senza rompere i client.
 """
+
 from datetime import date
 from decimal import Decimal
 
@@ -40,7 +41,9 @@ class LibroIn(Schema):
     copie: int = Field(default=1, ge=0)
     prezzo: Decimal = Field(gt=0, max_digits=8, decimal_places=2)
     autore_id: int
-    categorie: list[str] = Field(default_factory=list, description="nomi; quelle nuove vengono create")
+    categorie: list[str] = Field(
+        default_factory=list, description="nomi; quelle nuove vengono create"
+    )
 
 
 class LibroOut(Schema):
@@ -74,6 +77,10 @@ class PrestitoOut(Schema):
     utente: str
     preso_il: date
     restituito_il: date | None
+
+
+class PrestitoConLibro(PrestitoOut):
+    libro: LibroBreve
 
 
 class Statistiche(Schema):

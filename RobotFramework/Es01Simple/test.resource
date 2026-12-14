@@ -3,17 +3,18 @@ Library     SeleniumLibrary
 
 *** Variables ***
 ${BROWSER}          Chrome
-${URL}              http://the-internet.herokuapp.com/login
+${URL}              http://app:5000/login
+${SELENIUM_URL}     http://chrome:4444/wd/hub
 ${USERNAME_FIELD}   id=username
 ${PASSWORD_FIELD}   id=password
 ${LOGIN_BUTTON}     css=button[type="submit"]
-${SUCCESS_MESSAGE}  css=.flash.success
-${ERROR_MESSAGE}    css=.flash.error
+${SUCCESS_MESSAGE}  css=#success
+${ERROR_MESSAGE}    css=#error
 
 *** Keywords ***
 Apri Browser E Vai Alla Pagina Di Login
     [Documentation]    Apre il browser e naviga alla pagina di login
-    Open Browser    ${URL}    ${BROWSER}
+    Open Browser    ${URL}    ${BROWSER}    remote_url=${SELENIUM_URL}
     Maximize Browser Window
     Set Selenium Speed    0.5s
 

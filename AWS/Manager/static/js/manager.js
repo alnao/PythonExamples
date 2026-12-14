@@ -890,11 +890,14 @@ function s3Block(kind, icon, title) {
     </div>`;
 }
 
-/* Destra: blocco Cartelle, blocco File e, sotto, il caricamento di un file. */
+/* Destra: blocco Cartelle, blocco File e, sotto, il caricamento di un file. Nella testata
+ * il pulsante che rilegge cartelle e file del percorso (s3Refresh). */
 function s3RenderExtra() {
     const where = `s3://${s3.bucket}/${s3.prefix}`;
+    const refresh = `<button class="btn btn-sm btn-outline-secondary btn-xs" id="btnS3Refresh" title="Rilegge cartelle e file di questo percorso">
+        <i class="fas fa-rotate"></i></button>`;
     setPanel('extra', `<i class="fas fa-folder-open me-1 text-secondary"></i><span class="mono">${escapeHtml(where)}</span>`,
-        (s3.data.truncated ? '<div class="alert alert-warning py-1">Elenco troncato (manager.list_limit in config.json)</div>' : '')
+        `<div class="alert alert-warning py-1 ${s3.data.truncated ? '' : 'd-none'}" id="s3Truncated">Elenco troncato (manager.list_limit in config.json)</div>`
         + s3Block('folders', 'fa-folder text-warning', 'Cartelle')
         + s3Block('files', 'fa-file text-secondary', 'File')
         + `<div class="border rounded p-2">
@@ -903,7 +906,8 @@ function s3RenderExtra() {
             <input type="file" class="form-control form-control-sm mb-2" id="uploadFile">
             <button class="btn btn-sm btn-primary" id="btnUpload"><i class="fas fa-upload me-1"></i>Carica</button>
             <div class="footer-note mt-2">Dimensione massima: manager.max_upload_mb in config.json. Un file con lo stesso nome viene sovrascritto.</div>
-        </div>`);
+        </div>`, refresh);
+    $('btnS3Refresh').addEventListener('click', s3Refresh);
     ['folders', 'files'].forEach((kind) => {
         $(`s3${kind}Search`).addEventListener('input', debounce(() => {
             s3.view[kind].q = $(`s3${kind}Search`).value;
@@ -918,6 +922,30 @@ function s3RenderExtra() {
         s3RenderBlock(kind);
     });
     $('btnUpload').addEventListener('click', () => s3Upload(s3.bucket, s3.prefix));
+}
+
+/* Rilegge cartelle e file del percorso aperto e ridisegna solo i due blocchi della terza
+ * colonna: elenco e dettaglio non cambiano, ricerca, ordinamento, pagina e il file scelto
+ * per l'upload restano. Durante la lettura l'icona gira; un errore va nel messaggio in alto. */
+async function s3Refresh() {
+    const btn = $('btnS3Refresh');
+    if (!btn) return s3Load(s3.prefix);   // terza colonna non disegnata (caricamento o errore)
+    const seq = ++s3.seq;
+    btn.disabled = true;
+    btn.querySelector('i').classList.add('fa-spin');
+    try {
+        const data = await mGet('objects', { bucket: s3.bucket, prefix: s3.prefix });
+        if (seq !== s3.seq) return;   // nel frattempo e' stata aperta un'altra cartella o un altro bucket
+        s3.data = data;
+        $('s3Truncated').classList.toggle('d-none', !data.truncated);
+        s3RenderBlock('folders');
+        s3RenderBlock('files');
+    } catch (e) {
+        if (seq === s3.seq) showAlert('Errore: ' + e.message, 'danger');
+    } finally {
+        btn.disabled = false;
+        btn.querySelector('i').classList.remove('fa-spin');
+    }
 }
 
 /* Righe di un blocco dopo ricerca (sul nome, senza maiuscole) e ordinamento. */
@@ -955,8 +983,11 @@ function s3RenderBlock(kind) {
             { title: 'File', get: r => `<a href="/api/manager/s3/download?${query({ bucket: s3.bucket, key: r.key })}" target="_blank" title="Scarica (URL firmato, valido un'ora)">
                 <i class="fas fa-download me-1"></i>${escapeHtml(r.name)}</a>` },
             { title: 'Dimensione', cls: 'num', get: r => escapeHtml(fmtBytes(r.obj.Size)) },
-            { title: 'Modificato', get: r => escapeHtml(fmtDate(r.obj.LastModified)) }], empty);
+            { title: 'Modificato', get: r => escapeHtml(fmtDate(r.obj.LastModified)) },
+            { title: '', cls: 'text-end', get: r => `<button class="btn btn-sm btn-outline-danger btn-xs" data-delete="${escapeHtml(r.key)}" title="Elimina il file">
+                <i class="fas fa-xmark"></i></button>` }], empty);
     s3BindPrefixLinks($(`s3${kind}List`));
+    $(`s3${kind}List`).querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => s3Delete(b.dataset.delete)));
 
     const pager = $(`s3${kind}Pager`);
     if (rows.length <= S3_PAGE_SIZE) {
@@ -980,6 +1011,22 @@ function s3RenderBlock(kind) {
     }));
 }
 
+/* Eliminazione di un file dopo la conferma; con il versioning attivo S3 aggiunge un delete marker. */
+async function s3Delete(key) {
+    const bucket = s3.bucket, prefix = s3.prefix;
+    const versioned = String((s3.info || {}).Versioning || '').startsWith('Enabled');
+    const d = await mPost('delete', { bucket, key }, {
+        title: 'Eliminare il file?', danger: true, confirmText: 'Elimina',
+        html: `Il file <span class="mono">s3://${escapeHtml(bucket)}/${escapeHtml(key)}</span> viene eliminato.`
+            + (versioned
+                ? '<div class="mt-2">Il versioning del bucket è attivo: S3 aggiunge un delete marker e le versioni precedenti restano recuperabili.</div>'
+                : '<div class="mt-2 text-danger">L\'operazione non si può annullare.</div>'),
+    });
+    if (!d) return;
+    showAlert(d.message, 'success');
+    if (s3.bucket === bucket && s3.prefix === prefix) await s3Refresh();
+}
+
 async function s3Upload(bucket, prefix) {
     const file = $('uploadFile').files[0];
     if (!file) { showAlert('Scegli il file da caricare', 'warning'); return; }
@@ -999,7 +1046,10 @@ async function s3Upload(bucket, prefix) {
         const r = await fetch('/api/manager/s3/upload', { method: 'POST', body: form });
         const d = await parseResponse(r);
         showAlert(d.message, 'success');
-        await s3Load(prefix);
+        if (s3.bucket === bucket && s3.prefix === prefix) {
+            $('uploadFile').value = '';
+            await s3Refresh();
+        }
     } catch (e) {
         showAlert('Errore: ' + e.message, 'danger');
     } finally {

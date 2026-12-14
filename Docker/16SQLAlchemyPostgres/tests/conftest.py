@@ -5,6 +5,7 @@ Con TEST_DATABASE_URL girano sul PostgreSQL vero, per esempio quello del docker-
     TEST_DATABASE_URL=postgresql+psycopg://biblioteca:biblioteca@localhost:5433/biblioteca pytest
 ATTENZIONE: su PostgreSQL ogni test cancella e ricrea le tabelle di quel database.
 """
+
 import os
 
 import pytest
@@ -25,8 +26,9 @@ def engine():
     if TEST_DATABASE_URL.startswith("sqlite"):
         # StaticPool: una sola connessione condivisa, altrimenti ogni connessione
         # vedrebbe un database in memoria diverso (e vuoto)
-        motore = create_engine(TEST_DATABASE_URL, poolclass=StaticPool,
-                               connect_args={"check_same_thread": False})
+        motore = create_engine(
+            TEST_DATABASE_URL, poolclass=StaticPool, connect_args={"check_same_thread": False}
+        )
 
         @event.listens_for(motore, "connect")
         def attiva_foreign_key(connessione, _record):
@@ -58,7 +60,9 @@ def client(session):
 
 @pytest.fixture
 def calvino(client) -> dict:
-    risposta = client.post("/autori", json={"nome": "Italo", "cognome": "Calvino", "nato_il": "1923-10-15"})
+    risposta = client.post(
+        "/autori", json={"nome": "Italo", "cognome": "Calvino", "nato_il": "1923-10-15"}
+    )
     assert risposta.status_code == 201
     return risposta.json()
 
@@ -68,10 +72,17 @@ def crea_libro(client, calvino):
     contatore = iter(range(1000))
 
     def _crea(**campi):
-        dati = {"titolo": "Il barone rampante", "isbn": f"978880466{next(contatore):04d}",
-                "anno": 1957, "prezzo": "12.00", "copie": 1, "autore_id": calvino["id"],
-                "categorie": ["romanzo"]} | campi
+        dati = {
+            "titolo": "Il barone rampante",
+            "isbn": f"978880466{next(contatore):04d}",
+            "anno": 1957,
+            "prezzo": "12.00",
+            "copie": 1,
+            "autore_id": calvino["id"],
+            "categorie": ["romanzo"],
+        } | campi
         risposta = client.post("/libri", json=dati)
         assert risposta.status_code == 201, risposta.text
         return risposta.json()
+
     return _crea

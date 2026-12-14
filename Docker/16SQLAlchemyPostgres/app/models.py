@@ -5,11 +5,20 @@ Relazioni:
 - Libro  N --- N Categoria     (tabella di associazione libri_categorie)
 - Libro  1 --- N Prestito      (tabella aggiunta dalla seconda migrazione Alembic)
 """
+
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import (CheckConstraint, Column, ForeignKey, Numeric, String, Table,
-                        UniqueConstraint, func)
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Numeric,
+    String,
+    Table,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -33,7 +42,7 @@ class Autore(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(String(100))
     cognome: Mapped[str] = mapped_column(String(100))
-    nato_il: Mapped[date | None]            # Optional => colonna nullable
+    nato_il: Mapped[date | None]  # Optional => colonna nullable
 
     # cascade delete-orphan: cancellando l'autore si cancellano anche i suoi libri
     libri: Mapped[list["Libro"]] = relationship(
@@ -50,7 +59,9 @@ class Categoria(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(String(50), unique=True)
 
-    libri: Mapped[list["Libro"]] = relationship(secondary=libri_categorie, back_populates="categorie")
+    libri: Mapped[list["Libro"]] = relationship(
+        secondary=libri_categorie, back_populates="categorie"
+    )
 
 
 class Libro(Base):
@@ -73,7 +84,9 @@ class Libro(Base):
     categorie: Mapped[list[Categoria]] = relationship(
         secondary=libri_categorie, back_populates="libri", order_by="Categoria.nome"
     )
-    prestiti: Mapped[list["Prestito"]] = relationship(back_populates="libro", cascade="all, delete-orphan")
+    prestiti: Mapped[list["Prestito"]] = relationship(
+        back_populates="libro", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"Libro({self.id}, {self.titolo!r})"

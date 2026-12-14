@@ -20,6 +20,8 @@ robot \
     --report report_${TIMESTAMP}.html \
     --log log_${TIMESTAMP}.html \
     --output output_${TIMESTAMP}.xml \
+    --variable URL:"${APP_URL:-http://app:5000/login}" \
+    --variable SELENIUM_URL:"${SELENIUM_URL:-http://chrome:4444/wd/hub}" \
     test.robot
 
 EXIT_CODE=$?

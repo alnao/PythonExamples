@@ -41,7 +41,7 @@ Ogni operazione che modifica risorse AWS apre una finestra di conferma con cosa 
 fatto, il profilo e la region: avvio e arresto di EC2, nuova regola di un Security Group,
 invalidazione CloudFront, modifica di un parametro SSM, attivazione di una regola
 EventBridge, invio e ricezione di messaggi SQS (la ricezione li cancella), pubblicazione
-SNS, upload su S3, tutte le modifiche dei tag, operazioni su allarmi, log group, stream ed
+SNS, upload ed eliminazione di file su S3, tutte le modifiche dei tag, operazioni su allarmi, log group, stream ed
 eventi di log, aggiornamento della lista delle region. Le letture non chiedono conferma.
 
 ## Icone dei tag (Manager e Panoramic)
@@ -134,7 +134,8 @@ tag obbligatori (`tag_manager.required_tags`) e le chiavi con i sottovalori
 colonna per ogni tag suggerito.
 
 ### Manager
-Seconda barra con i servizi: S3 (navigazione per cartelle, download con URL firmato, upload),
+Seconda barra con i servizi: S3 (navigazione per cartelle, download con URL firmato, upload,
+eliminazione di file),
 EC2 (dettaglio, avvio e arresto), Security Group (regole, nuova regola in ingresso),
 CloudFront (origini, invalidazioni), SSM Parameter Store (modifica del valore), Lambda
 (configurazione, invocazioni delle ultime 24 ore, ultimi log), EventBridge (event pattern,
@@ -165,7 +166,13 @@ dell'accesso pubblico, policy, proprietà degli oggetti, lifecycle, replica, Obj
 web statico, CORS, log degli accessi: letture della configurazione `s3:GetBucket*`, costo
 trascurabile, "accesso negato" se mancano i permessi). A destra il blocco **Cartelle**, il
 blocco **File** e sotto **Carica un file**: ogni blocco ha la ricerca sul nome, l'ordinamento
-(nome A→Z / Z→A; per i file anche data di modifica) e la paginazione da 20 righe.
+(nome A→Z / Z→A; per i file anche data di modifica) e la paginazione da 20 righe. Ogni file ha
+la **X** per eliminarlo, dopo la conferma (`s3:DeleteObject`; con il versioning attivo S3
+aggiunge un delete marker e le versioni precedenti restano); le cartelle non si eliminano.
+Il pulsante **aggiorna** (icona con le frecce) nella testata della terza colonna rilegge
+cartelle e file del percorso aperto e ridisegna solo quella colonna: elenco dei bucket e
+dettaglio non cambiano, ricerca, ordinamento e pagina restano. Lo stesso aggiornamento
+avviene dopo un'eliminazione o un upload.
 
 Nella seconda barra, accanto alla region, la tendina **Project** ha le stesse voci del Panoramic
 (valori di `suggested_tags`, sottovoci trovate nelle risorse, "Altri valori"): scegliendo un
@@ -358,6 +365,9 @@ Manager/
 | 2026-11-23 | Manager S3: proprietà bucket, blocchi cartelle/file paginati |
 | 2026-11-23 | Manager: colonne 2/5/5, celle troncate con copia, S3 EventBridge |
 | 2026-11-23 | Manager: elenco solo nomi, region nel dettaglio |
+| 2026-12-08 | Manager S3: X per eliminare un file, con conferma |
+| 2026-12-08 | Manager S3: pulsante aggiorna per rileggere il percorso |
+| 2026-12-08 | Manager S3: aggiorna ridisegna solo la terza colonna |
 
 
 # &lt; AlNao /&gt;
