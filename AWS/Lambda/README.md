@@ -42,7 +42,6 @@ $ sls
 - **py-example5-file-manager**: Gestione di file S3 con trigger automatico. Lambda che si attiva quando viene caricato un file in un bucket S3 e lo elabora.
 - **py-example6-sqs-get**: Lettura di messaggi da una coda SQS. Mostra come configurare una Lambda per processare messaggi da Amazon SQS.
 - **py-example6-sqs-post**: Invio di messaggi ad una coda SQS. Esempio di come una Lambda può pubblicare messaggi in una coda SQS.
-- **py-example7-g1**: Esempio di funzione serverless per Google Cloud Functions usando il Serverless Framework.
 
 
 ## Comandi Comuni per Tutti gli Esempi
@@ -82,6 +81,7 @@ $ sls
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Rimosso esempio py-example7-google1 (Google Cloud Functions) |
 
 
 # &lt; AlNao /&gt;
