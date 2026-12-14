@@ -1,9 +1,13 @@
 service: py-example6-sqs-get
 frameworkVersion: '3'
 
+custom:
+  # coda creata dallo stack py-example6-sqs-post (da deployare prima)
+  queueName: aws-py-lambda-example6-queue
+
 provider:
   name: aws
-  runtime: python3.8
+  runtime: python3.12
   profile: default
   region: eu-central-1
   stage: dev
@@ -15,12 +19,18 @@ provider:
     Owner: AlNao
     CostCenter: dev
     ManagedBy: Sh
+  environment:
+    QUEUE_NAME: ${self:custom.queueName}
+  # permessi minimi: solo lettura e cancellazione sulla coda dell'esempio
   iam:
     role:
       statements:
-        - Effect: "Allow"
-          Action: "sqs:*"
-          Resource: "*" 
+        - Effect: Allow
+          Action:
+            - sqs:GetQueueUrl
+            - sqs:ReceiveMessage
+            - sqs:DeleteMessage
+          Resource: "arn:aws:sqs:${aws:region}:${aws:accountId}:${self:custom.queueName}"
 
 functions:
   sqsget:

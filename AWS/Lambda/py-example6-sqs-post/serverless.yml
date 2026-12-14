@@ -1,9 +1,13 @@
 service: py-example6-sqs-post
 frameworkVersion: '3'
 
+custom:
+  # la coda e' creata da questo stack e usata anche da py-example6-sqs-get
+  queueName: aws-py-lambda-example6-queue
+
 provider:
   name: aws
-  runtime: python3.8
+  runtime: python3.12
   profile: default
   region: eu-central-1
   stage: dev
@@ -15,13 +19,25 @@ provider:
     Owner: AlNao
     CostCenter: dev
     ManagedBy: Sh
+  environment:
+    QUEUE_NAME: ${self:custom.queueName}
+  # permessi minimi: solo invio sulla coda dell'esempio
   iam:
     role:
       statements:
-        - Effect: "Allow"
-          Action: "sqs:*"
-          Resource: "*" 
+        - Effect: Allow
+          Action:
+            - sqs:GetQueueUrl
+            - sqs:SendMessage
+          Resource: "arn:aws:sqs:${aws:region}:${aws:accountId}:${self:custom.queueName}"
 
 functions:
   sqspost:
     handler: handler.lambda_handler
+
+resources:
+  Resources:
+    ExampleQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: ${self:custom.queueName}

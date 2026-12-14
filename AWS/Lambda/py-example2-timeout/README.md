@@ -6,33 +6,39 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
   ```
   $ sls create --template aws-python3 --path py-example2-timeout
   ```
-- Per la versione 2 di serverless usare la versione del pacchetto corrispondente
+- Il `serverless.yml` usa `frameworkVersion: '3'`, quindi installare la versione 3 del pacchetto
   ```
-  npm install -g serverless@latest
+  npm install -g serverless@3
   ```
-- Modifica del file `handler.py` con il codice della lambda
+- Modifica del file `handler.py` con il codice della lambda (dorme 5 secondi, usa il `logging`)
   > Prestare attenzione che i tab non devono esserci ma devono essere 4 spazi.
   ```
+  import logging
   import time
+
+  logger = logging.getLogger()
+  logger.setLevel(logging.INFO)
+
+  SECONDI_DI_ATTESA = 5
+
   def hello(event, context):
-    print("sto per dormire per 4 secondi");
-      time.sleep(4)
-      print("ho dormito 4 secondi");
-    return "Dormito nel py-example2-timeout";
+      logger.info("sto per dormire per %s secondi", SECONDI_DI_ATTESA)
+      time.sleep(SECONDI_DI_ATTESA)
+      logger.info("ho dormito %s secondi", SECONDI_DI_ATTESA)
+      return "Dormito nel py-example2-timeout per %s secondi" % SECONDI_DI_ATTESA
   ```
 - Modifica al file `serverless.yml`  per gestire diversi timout : crea due lambda con lo stesso codice ma con timeout diversi
   ```
   provider:
     name: aws
-    runtime: python3.9
-    lambdaHashingVersion: 20201221
+    runtime: python3.12
     profile: default
     region: eu-central-1
 
   functions:
-    hello-shot-timeout:
+    hello-short-timeout:
       handler: handler.hello
-      memorySize: 258
+      memorySize: 256
       timeout: 3
     hello-long-timeout:
       handler: handler.hello
@@ -49,21 +55,21 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
   |---------------------------------|-------------------------------------------------------------|-------------------------|
   | HelloDashlongDashtimeoutLambdaFunction | py-example2-timeout-dev-hello-long-timeout  | AWS::Lambda::Function |
   | HelloDashlongDashtimeoutLogGroup | /aws/lambda/py-example2-timeout-dev-hello-long-timeout  | AWS::Logs::LogGroup |
-  | HelloDashshotDashtimeoutLambdaFunction | py-example2-timeout-dev-hello-shot-timeout  | AWS::Lambda::Function |
-  | HelloDashshotDashtimeoutLogGroup | /aws/lambda/py-example2-timeout-dev-hello-shot-timeout  | AWS::Logs::LogGroup |
+  | HelloDashshortDashtimeoutLambdaFunction | py-example2-timeout-dev-hello-short-timeout  | AWS::Lambda::Function |
+  | HelloDashshortDashtimeoutLogGroup | /aws/lambda/py-example2-timeout-dev-hello-short-timeout  | AWS::Logs::LogGroup |
   | IamRoleLambdaExecution | py-example2-timeout-dev-eu-central-1-lambdaRole | AWS::IAM::Role |
   | ServerlessDeploymentBucket | py-example2-timeout-dev-serverlessdeploymentbucket-hwslz9j94zci  | AWS::S3::Bucket |
   | ServerlessDeploymentBucketPolicy | py-example2-timeout-dev-serverlessdeploymentbucket-hwslz9j94zci | AWS::S3::BucketPolicy |
 - Deploy successivi del solo codice della funzione specifica con il comando
   ```
-  $ sls deploy function -f hello
+  $ sls deploy function -f hello-short-timeout
   ```
   - il secondo è più veloce perchè deploya solo la funzione specifica.
   - Esito del deploy indica tutte le info
 
-- Versione *shot* che genera timeout
+- Versione *short* che genera timeout (la funzione dorme 5 secondi, il timeout è 3)
   ```
-  $ sls invoke -f hello-shot-timeout -l
+  $ sls invoke -f hello-short-timeout -l
   ```
   con risposa
   ```
@@ -103,6 +109,7 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: python3.12, logging, rinomina short, memoria 256 |
 
 
 # &lt; AlNao /&gt;

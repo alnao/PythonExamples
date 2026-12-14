@@ -1,47 +1,51 @@
-# Aws Lambda example5-image-manager
-Questo esempio illustra come realizzare una funzione AWS Lambda in Python utilizzando il Serverless Framework versione 3.
+# Aws Lambda example5-file-manager
+Questo esempio illustra come reagire a un evento S3 con una funzione AWS Lambda in Python (Serverless Framework versione 3): quando un file `.txt` viene caricato nel bucket sorgente, la lambda ne copia il contenuto nel bucket di destinazione con il nome `<nome>NEW.file` (il codice è predisposto per sostituire la copia con una miniatura di immagine).
 
-
-Note: in python code there are comments about Image library to create a thumbnail
-
-To use serverless-python-requirement (like npm install)
-
+Il progetto usa il Serverless Framework versione 3 (`frameworkVersion: '3'`)
 ```
-$ serverless plugin install -n serverless-python-requirements
+npm install -g serverless@3
 ```
 
-For vesion2 of serverless must use a version2 of pacakge
+Creazione con comando e template https://www.serverless.com/framework/docs/providers/aws/cli-reference/create
 ```
-npm install -g serverless@2.72.3
-```
-
-To create 
-
-```
-$ sls create --template aws-python3 --path py-example5-image-manager
+$ sls create --template aws-python3 --path py-example5-file-manager
 ```
 
-Check `yml` file to bucket roles , destination is created inside yml, it doen't work if bucket is create manually!
+Come funziona
+- `alberto-sorgente`: bucket creato dal Serverless Framework grazie all'evento `s3` della funzione (solo file `.txt`)
+- `alberto-destination`: bucket creato nella sezione `resources` del `serverless.yml`, senza eventi (nessun rischio di cicli) e senza ACL pubbliche
+- permessi IAM minimi: `s3:GetObject` sul sorgente e `s3:PutObject` sulla destinazione
+- la chiave dell'evento S3 viene decodificata (`unquote_plus`), quindi funzionano anche nomi con spazi o accenti
+- i nomi dei bucket S3 sono globali: se sono già usati da altri vanno cambiati in `custom` nel `serverless.yml`
 
-To deploy
-
+Deploy
 ```
+$ cd py-example5-file-manager/
 $ sls deploy -v
 ```
 
-To run copy a txt file inside the S3 source bucket & check in S3 destination is there is a new file!
+Prova: caricare un file `.txt` nel bucket sorgente e controllare che nel bucket di destinazione compaia il nuovo file
+```
+$ echo ciao > prova.txt
+$ aws s3 cp prova.txt s3://alberto-sorgente/
+$ aws s3 ls s3://alberto-destination/
+```
 
-To destroy ALL components (with entpy S3 bucket)
-
+Per cancellare TUTTO bisogna prima svuotare i due bucket (CloudFormation non cancella bucket con oggetti), poi
 ```
 $ sls remove
 ```
+
+Nota: il plugin `serverless-python-requirements` non serve più (non ci sono dipendenze esterne) e non è più nel `serverless.yml`; `package.json` resta solo per chi volesse usarlo con una libreria immagini.
+
+Log: `sls logs -f s3_copy_generator -t`
 
 
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: python3.12, IAM minimo, bucket destinazione, no ACL |
 
 
 # &lt; AlNao /&gt;

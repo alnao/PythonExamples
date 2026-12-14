@@ -22,8 +22,7 @@ frameworkVersion: '3'
 
 provider:
   name: aws
-  runtime: python3.9
-  lambdaHashingVersion: 20201221
+  runtime: python3.12
   profile: default
   region: eu-central-1
   stage: dev
@@ -35,7 +34,7 @@ provider:
     Owner: AlNao
     CostCenter: dev
     ManagedBy: Sh
-  memorySize: 258
+  memorySize: 256
   timeout: 3
 
 # you can overwrite defaults here
@@ -73,9 +72,9 @@ provider:
 #    - include-me-dir/**
 
 functions:
-  hello-shot-timeout:
+  hello-short-timeout:
     handler: handler.hello
-    memorySize: 258
+    memorySize: 256
     timeout: 3
   hello-long-timeout:
     handler: handler.hello

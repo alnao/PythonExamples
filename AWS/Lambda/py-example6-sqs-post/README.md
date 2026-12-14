@@ -1,43 +1,29 @@
-# Aws Lambda example5-sqs-post
-Questo esempio illustra come realizzare una funzione AWS Lambda in Python utilizzando il Serverless Framework versione 3.
+# Aws Lambda example6-sqs-post
+Questo esempio illustra come inviare un messaggio su una coda SQS da una funzione AWS Lambda in Python (Serverless Framework versione 3). Lo stack crea anche la coda `aws-py-lambda-example6-queue`, usata dall'esempio `py-example6-sqs-get`: **va quindi deployato per primo**.
 
-
-Note: in python code there are comments about Image library to create a thumbnail
-
-To use serverless-python-requirement (like npm install)
-
+Il progetto usa il Serverless Framework versione 3 (`frameworkVersion: '3'`)
 ```
-$ serverless plugin install -n serverless-python-requirements
+npm install -g serverless@3
 ```
 
-For vesion2 of serverless must use a version2 of pacakge
-```
-npm install -g serverless@2.72.3
-```
-
-To create 
-
+Creazione con comando e template https://www.serverless.com/framework/docs/providers/aws/cli-reference/create
 ```
 $ sls create --template aws-python3 --path py-example6-sqs-post
 ```
 
-Check `yml` file to bucket roles , destination is created inside yml, it doen't work if bucket is create manually!
+Come funziona
+- il nome della coda arriva dalla variabile d'ambiente `QUEUE_NAME` (niente più account id e nomi di code scritti nel codice)
+- il ruolo IAM può solo fare `sqs:GetQueueUrl` e `sqs:SendMessage` su quella coda
+- il messaggio è un JSON con `arrivato`, `messaggio` e `createdAt` (UTC); la risposta contiene il `MessageId` assegnato da SQS
 
-To deploy
-
+Deploy e invocazione
 ```
+$ cd py-example6-sqs-post/
 $ sls deploy -v
-```
-
-
-To invoke
-```
 $ sls invoke -f sqspost
 ```
 
-
-To destroy ALL components (with entpy S3 bucket)
-
+Per cancellare, prima lo stack `py-example6-sqs-get` poi questo (la coda viene rimossa con lo stack)
 ```
 $ sls remove
 ```
@@ -47,6 +33,7 @@ $ sls remove
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: python3.12, coda creata nello stack, IAM minimo |
 
 
 # &lt; AlNao /&gt;

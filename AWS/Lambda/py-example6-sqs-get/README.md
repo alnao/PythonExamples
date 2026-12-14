@@ -1,44 +1,30 @@
-# Aws Lambda example5-sqs-get
-Questo esempio illustra come realizzare una funzione AWS Lambda in Python utilizzando il Serverless Framework versione 3.
+# Aws Lambda example6-sqs-get
+Questo esempio illustra come leggere e cancellare un messaggio da una coda SQS con una funzione AWS Lambda in Python (Serverless Framework versione 3). La coda `aws-py-lambda-example6-queue` è creata dallo stack `py-example6-sqs-post`, che va deployato prima.
 
-
-Note: in python code there are comments about Image library to create a thumbnail
-
-To use serverless-python-requirement (like npm install)
-
+Il progetto usa il Serverless Framework versione 3 (`frameworkVersion: '3'`)
 ```
-$ serverless plugin install -n serverless-python-requirements
+npm install -g serverless@3
 ```
 
-For vesion2 of serverless must use a version2 of pacakge
-```
-npm install -g serverless@2.72.3
-```
-
-
-To create 
-
+Creazione con comando e template https://www.serverless.com/framework/docs/providers/aws/cli-reference/create
 ```
 $ sls create --template aws-python3 --path py-example6-sqs-get
 ```
 
-Check `yml` file to bucket roles , destination is created inside yml, it doen't work if bucket is create manually!
+Come funziona
+- il nome della coda arriva dalla variabile d'ambiente `QUEUE_NAME`
+- il ruolo IAM può solo fare `sqs:GetQueueUrl`, `sqs:ReceiveMessage` e `sqs:DeleteMessage` su quella coda
+- se la coda è vuota la lambda risponde `statusCode` 204 invece di andare in errore
+- il messaggio letto viene cancellato dalla coda
 
-To deploy
-
+Deploy e invocazione (dopo aver inviato un messaggio con `py-example6-sqs-post`)
 ```
+$ cd py-example6-sqs-get/
 $ sls deploy -v
-```
-
-
-To invoke
-```
 $ sls invoke -f sqsget
 ```
 
-
-To destroy ALL components (with entpy S3 bucket)
-
+Per cancellare questo stack (prima di quello `post`)
 ```
 $ sls remove
 ```
@@ -48,6 +34,7 @@ $ sls remove
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: python3.12, coda vuota gestita, IAM minimo |
 
 
 # &lt; AlNao /&gt;

@@ -1,88 +1,86 @@
-# Aws Lambda example3
-Questo esempio illustra come realizzare una funzione AWS Lambda in Python utilizzando il Serverless Framework versione 3. 
+# Aws Lambda example3-iam
+Questo esempio illustra come dare permessi IAM a una funzione AWS Lambda in Python con il Serverless Framework versione 3: la funzione elenca le Lambda dell'account e per farlo ha bisogno del permesso `lambda:ListFunctions`.
+
+Il progetto usa il Serverless Framework versione 3 (`frameworkVersion: '3'`)
+```
+npm install -g serverless@3
+```
 
 Creazione con comando e template https://www.serverless.com/framework/docs/providers/aws/cli-reference/create
 ```
 $ sls create --template aws-python3 --path py-example3-iam
 ```
 
-Per la versione 2 di serverless usare la versione del pacchetto corrispondente
-```
-npm install -g serverless@2.72.3
-```
-
-Modifica del file `handler.py` con il codice della lambda
-> Prestare attenzione che i tab non devono esserci ma devono essere 4 spazi.
+Il codice della lambda in `handler.py` (indentazione con 4 spazi, niente tab): usa un paginator, quindi funziona anche con più di 50 funzioni, e restituisce i nomi
 ```
 import boto3
 
-def hello(event, context):
-    client = boto3.client('lambda')
-    response = client.list_functions()
-    return response
+client = boto3.client('lambda')
 
+def hello(event, context):
+    nomi = []
+    for pagina in client.get_paginator('list_functions').paginate():
+        nomi.extend(f['FunctionName'] for f in pagina['Functions'])
+    return {'statusCode': 200, 'functions': nomi}
 ```
 
-Modifica al file `serverless.yml`  per gestire diversi timout : crea due lambda con lo stesso codice ma con timeout diversi
+Nel `serverless.yml` la sezione `provider` assegna al ruolo della lambda **solo** il permesso necessario (minimo privilegio, non più `lambda:*` su tutto)
 ```
 provider:
   name: aws
-  runtime: python3.8
-  lambdaHashingVersion: 20201221 
-  profile: serverless-admin
-  region: us-east-1
+  runtime: python3.12
+  profile: default
+  region: eu-central-1
   iam:
     role:
       statements:
-        - Effect: "Allow"
+        - Effect: Allow
           Action:
-            - "lambda:*"
-          Resource: 
-            - "*"
+            - lambda:ListFunctions
+          Resource: "*"
 functions:
   hello:
     handler: handler.hello
-
 ```
-Eseguire il deploy la prima volta con 
+
+Prova: togliendo lo statement IAM e rifacendo il deploy la lambda fallisce con `AccessDeniedException`.
+
+Eseguire il deploy la prima volta con
 ```
 $ cd py-example3-iam/
 $ sls deploy -v
 ```
-oppure deploy successivi della sola funzione specifica con
+oppure deploy successivi della sola funzione specifica (più veloce, ma non aggiorna i permessi IAM: dopo modifiche al `serverless.yml` serve il deploy completo)
 ```
 $ sls deploy function -f hello
 ```
-il secondo è più veloce perchè deploya solo la funzione specifica.
-Esito del deploy indica tutte le info
 
-Dopo il deploy lanciare da console oppure lanciare da CLI la
+Dopo il deploy invocare da console oppure da CLI
 ```
 $ sls invoke -f hello -l
-
 ```
 
 ## Per tutte le lambda create
-Gestione dei log da AWS lambda dentro il Pannello di controllo nelle chiamate ed esecuzioni e su monitoraggio si vedono i log in CloudWatch Logs InsightsInfo
-Oppure da riga di comando con
+I log si vedono dal pannello di controllo AWS Lambda (monitoraggio, CloudWatch Logs) oppure da riga di comando con
 ```
 $ sls logs -f <nome> --startTime 5h
 ```
-per vedere le ultime 5 ore oppure in tail con il comando
+per vedere le ultime 5 ore, oppure in tail con il comando
 ```
-$ sls logs -f <nome> -t 
+$ sls logs -f <nome> -t
 ```
 Per rimuovere tutto basta lanciare il comando da dentro la cartella della lambda
 ```
 $ sls remove
 ```
-questo comando rimuove la lambda, i bucket s3, i log e le dipendenze (non l'utenza IAM serverless-admin)
+questo comando rimuove la lambda, i log e il ruolo IAM creati dallo stack (non l'utenza IAM usata dal profilo AWS).
 
 
 ## Changelog
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: python3.12, permesso IAM minimo, paginator |
 
 
 # &lt; AlNao /&gt;

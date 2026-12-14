@@ -5,17 +5,16 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
   ```
   $ sls create --template aws-python3 --path py-example1
   ```
-- Per la versione recente di serverless usare la versione del pacchetto corrispondente
+- L'esempio usa il Serverless Framework versione 3 (`frameworkVersion: '3'`), installare quindi la versione corrispondente
   ```
-  npm install -g serverless@latest
+  npm install -g serverless@3
   ```
-- Modifica del file `handler.py`
-- Modifica al file `serverless.yml` (aggiunte le ultime 2 se non presenti, occhio alla regione che bisogna indicarla con precisione)
+- Modifica del file `handler.py`: risponde con `statusCode` 200 e scrive l'evento ricevuto nei log (modulo `logging`)
+- Modifica al file `serverless.yml` (runtime `python3.12`, la regione va indicata con precisione; `lambdaHashingVersion` non serve più con la versione 3)
   ```
   provider:
     name: aws
-    runtime: python3.9
-    lambdaHashingVersion: 20201221
+    runtime: python3.12
     profile: default
     region: eu-central-1
     stage: dev
@@ -46,7 +45,7 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
   -----------------------------------------------------------
   {
       "statusCode": 200,
-      "body": "{\"message\": \"Go Serverless v1.0! Your function executed successfully!\", \"input\": {}}"
+      "body": "{\"message\": \"Go Serverless v3.0! Your function executed successfully! Ciao\", \"input\": {}}"
   }
   --------------------------------------------------------------------
   START
@@ -71,6 +70,7 @@ Questo esempio illustra come realizzare una funzione AWS Lambda in Python utiliz
 | Data | Modifica |
 |------|----------|
 | 2026-11-17 | Aggiunta la sezione Changelog |
+| 2026-12-14 | Revisione: runtime python3.12, logging, README aggiornato |
 
 
 # &lt; AlNao /&gt;

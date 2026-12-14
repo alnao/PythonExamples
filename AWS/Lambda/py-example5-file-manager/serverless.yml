@@ -1,24 +1,13 @@
-# Welcome to Serverless!
-#
-# This file is the main config file for your service.
-# It's very minimal at this point and uses default values.
-# You can always add more config options for more control.
-# We've included some commented out config examples here.
-# Just uncomment any of them to get that config option.
-#
-# For full config options, check the docs:
-#    docs.serverless.com
-#
-# Happy Coding!
-
 service: py-example5-file-manager
-
 frameworkVersion: '3'
+
+custom:
+  sourceBucket: alberto-sorgente
+  destinationBucket: alberto-destination
 
 provider:
   name: aws
-  runtime: python3.8
-  lambdaHashingVersion: 20201221
+  runtime: python3.12
   profile: default
   region: eu-central-1
   stage: dev
@@ -34,44 +23,35 @@ provider:
   memorySize: 128
   environment:
     SUFFISSO: NEW
-    SIZE : 100
-    DESTINATION: alberto-destination
+    DESTINATION: ${self:custom.destinationBucket}
+  # permessi minimi: lettura dal sorgente, scrittura sulla destinazione
   iam:
     role:
       statements:
         - Effect: Allow
           Action:
-            - lambda:*
-            - s3:*
-          Resource: 
-            - "*"
-#        - Effect: Allow
-#          Action:
-#            - s3:PutObject
-#            - s3:PutObjectAcl
-#          Resource: "arn:aws:s3:::alberto-destination/*"
+            - s3:GetObject
+          Resource: "arn:aws:s3:::${self:custom.sourceBucket}/*"
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+          Resource: "arn:aws:s3:::${self:custom.destinationBucket}/*"
 
 functions:
   s3_copy_generator:
     handler: handler.s3_copy_generator
     events:
+      # il bucket sorgente viene creato dal Serverless Framework
       - s3:
-          bucket: alberto-sorgente
+          bucket: ${self:custom.sourceBucket}
           event: s3:ObjectCreated:*
-          rules:  
-            - suffix : .txt
-      - s3:
-          bucket: alberto-destination
-          event: s3:ObjectCreated:*
-          rules:  
-            - suffix : .txt
+          rules:
+            - suffix: .txt
 
-#serverless plugin install -n serverless-python-requirements
-plugins:
-  - serverless-python-requirements
-
-#not used
-custom:
-  bucket: alberto-sorgente
-  pythonRequirements:
-    dockerizePip: true
+resources:
+  Resources:
+    # il bucket di destinazione non genera eventi, quindi non c'e' rischio di cicli
+    DestinationBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.destinationBucket}
